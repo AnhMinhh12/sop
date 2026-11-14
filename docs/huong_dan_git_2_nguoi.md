@@ -1,150 +1,135 @@
-# HƯỚNG DẪN GIT THỰC CHIẾN (DÀNH CHO 2 NGƯỜI LÀM CHUNG)
+# Hướng dẫn Git cho 2 người làm chung
 
-> **Kho công ty:** `https://github.com/htmp-it/sop.git` (remote: `company`)  
-> **Quy tắc vàng:**  
-> - **`main`**: Nhánh chính của dự án. Không bao giờ gõ code trực tiếp trên `main`.  
-> - **`minh`**: Nhánh riêng của bạn để làm việc.  
-> - **`nam`** (hoặc tên đồng nghiệp): Nhánh riêng của đồng nghiệp.  
-> - Luôn làm việc trên nhánh **`minh`** $\rightarrow$ Đẩy lên GitHub $\rightarrow$ Tạo **Pull Request (PR)** để gộp vào **`main`**.
+## 1. Các nhánh và kho dùng để làm gì?
 
----
+Kho chính của công ty: https://github.com/htmp-it/sop.git. Trong các lệnh bên dưới, kho này có tên **`company`**.
 
-## 📌 CÁC TÌNH HUỐNG HÀNG NGÀY (CHỌN CASE CẦN DÙNG)
+| Nhánh | Ai dùng? | Mục đích |
+| --- | --- | --- |
+| `main` | Cả nhóm | Bản chung sau khi thay đổi được gộp; không sửa code trực tiếp trên nhánh này. |
+| `minh` | Minh | Nhánh làm việc của Minh. |
+| `nam` | Nam | Nhánh làm việc của Nam. |
 
----
+Các nhánh `revert-...` nếu xuất hiện là nhánh phục vụ việc hoàn tác một thay đổi; không dùng làm nhánh làm việc hằng ngày. Có thể xem danh sách nhánh hiện có bằng `git fetch company` rồi `git branch -a`. Tên nhánh trên GitHub có thể thay đổi theo thời gian.
 
-### CASE 1: Bắt đầu làm việc / Lấy code mới nhất của đồng nghiệp về máy
+**Luồng làm việc:** mỗi người sửa trên nhánh của mình → đẩy nhánh đó lên `company` → tạo Pull Request (PR, yêu cầu gộp code) vào `main` → kiểm tra và gộp PR → người còn lại cập nhật `main` vào nhánh của mình.
 
-> **Khi nào dùng:** Đầu ngày làm việc, hoặc khi đồng nghiệp vừa báo *"Tao vừa merge tính năng mới vào main rồi, mày kéo về đi"*.
+Ví dụ: Minh chọn `base: main`, `compare: minh`; Nam chọn `base: main`, `compare: nam`. Code trên `minh` hoặc `nam` chỉ trở thành code chung sau khi PR được gộp vào `main`.
+
+> Máy hiện tại còn có remote `origin` trỏ tới một kho khác. Các lệnh dưới đây dùng **`company`**, không dùng `origin`. Kiểm tra địa chỉ bằng `git remote -v`.
+
+## 2. Mỗi ngày: lấy code chung mới nhất
+
+Trước tiên mở terminal tại thư mục dự án và chạy `git status`. Nếu có file đang sửa dở, hãy commit hoặc cất tạm theo mục 5 trước khi cập nhật.
+
+**Minh chạy:**
 
 ```bash
-# 1. Chuyển sang nhánh của mình
 git switch minh
-
-# 2. Lấy thông tin mới nhất từ GitHub công ty
 git fetch company
-
-# 3. Gộp code mới từ main vào nhánh minh của mình
-git merge company/main --no-edit
+git merge company/main
 ```
-*(Nếu màn hình báo `Already up to date.` nghĩa là code của bạn đã là mới nhất rồi).*
 
----
+**Nam chạy:**
 
-### CASE 2: Bạn vừa sửa code xong $\rightarrow$ Đưa lên GitHub và gộp vào `main`
-
-> **Khi nào dùng:** Bạn vừa thêm mã hàng mới, sửa lỗi cam, vẽ lại vùng xong và muốn đưa code lên cho cả team dùng.
-
-#### Cách 1: Bằng dòng lệnh CLI (Nhanh nhất - 10 giây)
 ```bash
-# Bước 1: Lưu các file bạn đã sửa và đẩy lên nhánh minh
-git add .
-git commit -m "Mô tả việc bạn vừa làm (vd: fix cam 7, them ma hang moi)"
+git switch nam
+git fetch company
+git merge company/main
+```
+
+`fetch` lấy thông tin mới từ GitHub; `merge company/main` đưa code chung vào nhánh đang đứng. Nếu báo `Already up to date`, nhánh đang đứng đã có các commit hiện tại của `company/main`. Nếu báo conflict, xem mục 4.
+
+## 3. Sửa xong: đưa code lên cho cả nhóm
+
+Kiểm tra nhánh và file đã sửa bằng `git status`, xem nội dung bằng `git diff`. Chỉ thêm các file thực sự muốn chia sẻ; không đưa mật khẩu, khóa hoặc cấu hình riêng của máy lên Git.
+
+**Minh chạy:**
+
+```bash
+git add <duong-dan-file>
+git commit -m "Mo ta thay doi"
 git push company minh
-
-# Bước 2: Tạo PR và gộp luôn vào main
-gh pr create --repo htmp-it/sop --base main --head minh --title "Mô tả ngắn" --body "Mô tả chi tiết"
-gh pr merge --repo htmp-it/sop --merge
 ```
 
-#### Cách 2: Qua giao diện web GitHub
-1. Chạy lệnh đẩy code lên nhánh của bạn:
-   ```bash
-   git add .
-   git commit -m "Mô tả việc vừa làm"
-   git push company minh
-   ```
-2. Vào link: https://github.com/htmp-it/sop/pulls
-3. Bấm **`New pull request`** $\rightarrow$ chọn: `base: main` $\leftarrow$ `compare: minh`.
-4. Bấm **`Create pull request`** $\rightarrow$ Bấm tiếp **`Merge pull request`** $\rightarrow$ **`Confirm merge`**.
-
----
-
-### CASE 3: Khi bị xung đột code (CONFLICT)
-
-> **Khi nào xảy ra:** Cả bạn và đồng nghiệp cùng sửa vào **cùng một dòng** trong cùng 1 file (ví dụ cả 2 người cùng sửa file `config/config.yaml`), khi chạy `git merge company/main` sẽ báo: `CONFLICT (content)...`.
-
-**Cách xử lý trong 3 bước:**
-1. Mở file bị báo xung đột lên. Bạn sẽ thấy đoạn code dạng:
-   ```text
-   <<<<<<< HEAD (Code của bạn đang viết)
-   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
-   =======
-   rtsp_url: "data/recordings/test.mp4"
-   >>>>>>> company/main (Code của đồng nghiệp vừa đẩy lên)
-   ```
-2. **Sửa bằng tay:** Xóa các dòng rác `<<<<<<<`, `=======`, `>>>>>>>`, chỉ giữ lại đoạn code đúng chuẩn.
-3. Chạy lệnh lưu lại:
-   ```bash
-   git add <tên_file_vừa_sửa>
-   git commit -m "fix: resolve conflict"
-   git push company minh
-   ```
-
----
-
-### CASE 4: Cập nhật code và khởi động lại trên Server Ubuntu (Production)
-
-> **Khi nào dùng:** Code đã được merge vào nhánh `main` trên GitHub, giờ muốn server thực tế tại xưởng chạy code mới nhất.
+**Nam chạy:**
 
 ```bash
-# 1. Kéo code main mới nhất về server
-git switch main
-git pull company main
-
-# 2. Khởi động lại Docker để nhận code mới
-docker compose restart
-
-# 3. Theo dõi log xem các camera và AI chạy mượt chưa
-docker compose logs -f --tail 30
+git add <duong-dan-file>
+git commit -m "Mo ta thay doi"
+git push company nam
 ```
-*(Bấm `Ctrl + C` để thoát màn hình xem log).*
 
----
+Thay `<duong-dan-file>` bằng đường dẫn file thật; có thể thêm nhiều file bằng nhiều lệnh `git add`. Nếu Git báo nhánh trên GitHub có thay đổi chưa có trên máy, dừng lại và kiểm tra trước khi đồng bộ; không dùng `push --force` để ghi đè.
 
-### CASE 5: Đang code dở mà cần lấy gấp code mới về (`git stash`)
+Sau đó mở [danh sách Pull Request](https://github.com/htmp-it/sop/pulls):
 
-> **Khi nào dùng:** Bạn đang sửa dở dang chưa muốn commit, nhưng đồng nghiệp bảo cần cập nhật gấp code mới từ `main`.
+1. Chọn **New pull request**.
+2. Chọn **base: `main`**, còn **compare: `minh`** nếu là Minh hoặc **compare: `nam`** nếu là Nam.
+3. Xem lại danh sách thay đổi, viết mô tả rồi chọn **Create pull request**.
+4. Sau khi kiểm tra và đáp ứng các yêu cầu duyệt/kiểm thử của kho, người có quyền chọn **Merge pull request** và xác nhận.
+5. Báo người còn lại cập nhật theo mục 2. Việc đẩy nhánh hoặc tạo PR chưa tự cập nhật server.
+
+## 4. Khi Git báo xung đột (conflict)
+
+Xung đột có thể xảy ra khi hai thay đổi không thể tự gộp, chẳng hạn cùng sửa một đoạn file. Chạy `git status` để xem các file cần xử lý. Mở từng file và tìm các dấu:
+
+```text
+  <<<<<<< HEAD
+Nội dung trên nhánh đang làm việc
+  =======
+Nội dung từ nhánh đang gộp vào
+  >>>>>>> company/main
+```
+
+Trao đổi với người còn lại nếu chưa rõ cần giữ nội dung nào. Sửa file thành nội dung đúng và xóa các dòng dấu trên. Sau đó:
 
 ```bash
-# 1. Tạm cất code dở đi vào kho lưu tạm
-git stash
+git add <duong-dan-file-da-sua>
+git status
+git merge --continue
+```
 
-# 2. Kéo code main mới về
+Thêm tất cả file đã xử lý trước khi chạy `git merge --continue`; Git có thể mở trình soạn thảo để lưu thông điệp merge. Kiểm tra lại kết quả rồi tiếp tục làm việc hoặc đẩy nhánh theo mục 3. Nếu muốn hủy lần merge đang diễn ra, dùng `git merge --abort`.
+
+## 5. Đang sửa dở nhưng cần cập nhật
+
+Trên **nhánh của mình**, cất tạm thay đổi rồi lấy code chung:
+
+```bash
+git status
+git stash push -u -m "Cong viec dang do"
 git fetch company
-git merge company/main --no-edit
-
-# 3. Lấy lại code dở ra để làm tiếp
+git merge company/main
 git stash pop
 ```
 
----
+`-u` còn cất cả file mới chưa được Git theo dõi; file bị Git bỏ qua không được cất. Nếu bước merge báo conflict, xử lý xong theo mục 4 trước khi chạy `git stash pop`. Nếu `stash pop` báo conflict, sửa các file theo `git status` và chạy `git add` cho từng file; bản stash có thể vẫn còn, kiểm tra bằng `git stash list` trước khi xóa.
 
-### CASE 6: Tải dự án về máy tính mới tinh (Chỉ làm 1 lần duy nhất)
+## 6. Cài dự án trên máy mới
 
-> **Khi nào dùng:** Cài lại máy tính, hoặc dùng máy tính cá nhân/laptop mới.
+Chạy một lần để tải kho công ty và đặt tên remote như tài liệu này:
 
 ```bash
-# 1. Tải toàn bộ source code từ công ty về
 git clone https://github.com/htmp-it/sop.git AI_Monitoring_Hub
 cd AI_Monitoring_Hub
-
-# 2. Đổi tên remote mặc định thành 'company'
 git remote rename origin company
-
-# 3. Chuyển sang nhánh 'minh' để làm việc
 git fetch company
-git switch --track company/minh
 ```
 
----
+Sau đó Minh chạy `git switch --track company/minh`; Nam chạy `git switch --track company/nam`. Lệnh này dành cho máy chưa có nhánh local tương ứng và nhánh đã tồn tại trên kho công ty. Nếu đã có nhánh local, dùng `git switch minh` hoặc `git switch nam`. Nếu Git báo không tìm thấy nhánh trên GitHub, kiểm tra tên với `git branch -a` và thống nhất trước khi tạo nhánh mới.
 
-## 📋 BẢNG TRA CỨU NHANH CÁC LỆNH HAY DÙNG
+## 7. Cập nhật server
 
-| Bạn muốn làm gì? | Câu lệnh chạy |
-| :--- | :--- |
-| **Xem mình đang ở nhánh nào, sửa file gì** | `git status` |
-| **Xem các dòng mình vừa sửa khác gì so với trước** | `git diff` |
-| **Bỏ hết các chỉnh sửa chưa commit (quay về ban đầu)** | `git checkout <tên_file>` (hoặc `git restore .`) |
-| **Xem 5 commit gần nhất** | `git log --oneline -n 5` |
-| **Cấu hình không bao giờ bị bật màn hình `nano` khi merge** | `git config --global core.mergeoptions --no-edit` |
+Chỉ cập nhật server sau khi PR đã được gộp và đã xác định đúng máy, thư mục triển khai và cách chạy của hệ thống. Kiểm tra `git status`, `git remote -v` và nhánh trên server trước; không ghi đè thay đổi riêng đang có trên server. Cách cập nhật và khởi động lại phụ thuộc cấu hình triển khai: `docker compose restart` không tự xây dựng lại image khi code nằm trong image. Thực hiện theo hướng dẫn triển khai đã xác nhận của hệ thống và kiểm tra ứng dụng sau cập nhật.
+
+## 8. Lệnh kiểm tra nhanh
+
+| Muốn xem | Lệnh |
+| --- | --- |
+| Nhánh hiện tại và trạng thái file | `git status` |
+| Các nhánh local và nhánh remote đã biết | `git branch -a` |
+| Địa chỉ các kho remote | `git remote -v` |
+| Nội dung đã sửa chưa đưa vào vùng chờ | `git diff` |
+| Nội dung đã đưa vào vùng chờ | `git diff --staged` |
+| 5 commit gần nhất | `git log --oneline -n 5` |
