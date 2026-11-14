@@ -7,7 +7,7 @@ import logging
 from flask import render_template, Response, jsonify, request, send_from_directory
 
 logger = logging.getLogger(__name__)
-from app import app, processors, emit_step_update
+from app import app, socketio, processors, emit_step_update
 from shared.services.config_loader import ConfigLoader
 from shared.services.disk_monitor import DiskMonitor
 from shared.db.db import db
@@ -234,6 +234,10 @@ def set_station_monitoring(camera_id):
     if not isinstance(data.get('enabled'), bool):
         return jsonify({"success": False, "error": "Trạng thái giám sát không hợp lệ"}), 400
     processor.set_monitoring(data['enabled'])
+    socketio.emit('monitoring_status_changed', {
+        'camera_id': camera_id,
+        'monitoring_enabled': processor.monitoring_enabled
+    })
     return jsonify({"success": True, "monitoring_enabled": processor.monitoring_enabled})
 
 

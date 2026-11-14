@@ -1131,6 +1131,36 @@ function monitoringButton(cam) {
     return `<button type="button" class="monitoring-toggle ${enabled ? 'is-on' : 'is-off'}" data-camera-id="${cam.id}" data-enabled="${enabled}" onclick="toggleMonitoring(event, this)">${enabled ? 'Tắt giám sát' : 'Bật giám sát'}</button>`;
 }
 
+function updateMonitoringUI(cameraId, enabled) {
+    const buttons = document.querySelectorAll(`.monitoring-toggle[data-camera-id="${cameraId}"]`);
+    buttons.forEach(btn => {
+        btn.dataset.enabled = String(enabled);
+        btn.textContent = enabled ? 'Tắt giám sát' : 'Bật giám sát';
+        btn.classList.toggle('is-on', enabled);
+        btn.classList.toggle('is-off', !enabled);
+    });
+    const status = document.getElementById(`status-${cameraId}`);
+    const step = document.getElementById(`step-name-${cameraId}`);
+    const badge = document.getElementById(`status-badge-${cameraId}`);
+    const statusFooter = document.getElementById(`status-msg-${cameraId}`);
+
+    if (status) {
+        status.textContent = enabled ? 'SẴN SÀNG' : 'ĐÃ TẮT GIÁM SÁT';
+        status.style.background = enabled ? '#dcfce7' : '#f1f5f9';
+        status.style.color = enabled ? '#15803d' : '#64748b';
+    }
+    if (step) {
+        step.textContent = enabled ? 'Đang chờ bắt đầu...' : 'Đã tắt giám sát';
+    }
+    if (badge) {
+        badge.textContent = enabled ? 'SẴN SÀNG' : 'ĐÃ TẮT';
+        badge.style.background = enabled ? '#10b981' : '#64748b';
+    }
+    if (statusFooter && !enabled) {
+        statusFooter.textContent = 'Đã tắt giám sát';
+    }
+}
+
 async function toggleMonitoring(event, button) {
     event.preventDefault();
     event.stopPropagation();
@@ -1144,16 +1174,7 @@ async function toggleMonitoring(event, button) {
         });
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Không đổi được trạng thái');
-        button.dataset.enabled = String(result.monitoring_enabled);
-        button.textContent = result.monitoring_enabled ? 'Tắt giám sát' : 'Bật giám sát';
-        button.classList.toggle('is-on', result.monitoring_enabled);
-        button.classList.toggle('is-off', !result.monitoring_enabled);
-        const status = document.getElementById(`status-${cameraId}`);
-        const step = document.getElementById(`step-name-${cameraId}`);
-        const badge = document.getElementById(`status-badge-${cameraId}`);
-        if (status) status.textContent = result.monitoring_enabled ? 'SẴN SÀNG' : 'ĐÃ TẮT GIÁM SÁT';
-        if (step) step.textContent = result.monitoring_enabled ? 'Đang chờ bắt đầu...' : 'Đã tắt giám sát';
-        if (badge) badge.textContent = result.monitoring_enabled ? 'SẴN SÀNG' : 'ĐÃ TẮT';
+        updateMonitoringUI(cameraId, result.monitoring_enabled);
     } catch (error) {
         alert(error.message);
     } finally {
@@ -1405,9 +1426,17 @@ socket.on('step_update', (data) => {
     
     // Đổi màu indicator nếu đang chạy
     if (statusIndicator) {
-        statusIndicator.innerText = "STREAMING";
-        statusIndicator.style.background = "#dcfce7";
-        statusIndicator.style.color = "#15803d";
+        const toggleBtn = document.querySelector(`.monitoring-toggle[data-camera-id="${camera_id}"]`);
+        const isOff = (toggleBtn && toggleBtn.dataset.enabled === 'false') || status_msg === 'Đã tắt giám sát';
+        if (isOff) {
+            statusIndicator.innerText = "ĐÃ TẮT GIÁM SÁT";
+            statusIndicator.style.background = "#f1f5f9";
+            statusIndicator.style.color = "#64748b";
+        } else {
+            statusIndicator.innerText = "STREAMING";
+            statusIndicator.style.background = "#dcfce7";
+            statusIndicator.style.color = "#15803d";
+        }
     }
 
     // --- XỬ LÝ TRẠNG THÁI DỪNG MÁY (MÁY 7 - TFF4040) ---
@@ -1671,5 +1700,12 @@ socket.on('violation', (data) => {
     if (card) {
         card.classList.add('violation-active');
         setTimeout(() => card.classList.remove('violation-active'), 3000);
+    }
+});
+
+// --- LẮNG NGHE THAY ĐỔI TRẠNG THÁI BẬT/TẮT GIÁM SÁT REALTIME ---
+socket.on('monitoring_status_changed', (data) => {
+    if (data && data.camera_id !== undefined && data.monitoring_enabled !== undefined) {
+        updateMonitoringUI(data.camera_id, data.monitoring_enabled);
     }
 });

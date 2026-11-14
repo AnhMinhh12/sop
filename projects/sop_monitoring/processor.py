@@ -138,6 +138,11 @@ class FrameProcessor:
             self.monitoring_enabled = enabled
             self.latest_status = {"sop_status": "idle", "progress_percent": 0,
                                   "status_msg": "Sẵn sàng" if enabled else "Đã tắt giám sát"}
+            try:
+                from app import emit_step_update
+                emit_step_update(self.cam_id, self.latest_status, {})
+            except Exception as e:
+                logger.warning(f"FrameProcessor [{self.cam_id}]: Error emitting update on toggle: {e}")
 
     def _process_loop(self):
         from app import emit_step_update
