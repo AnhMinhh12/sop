@@ -1229,7 +1229,31 @@ async function initProductSelector(cameraId, currentProductId) {
             if (p.id === currentProductId) opt.selected = true;
             select.appendChild(opt);
         });
+
+        // Cập nhật sản lượng ban đầu theo mã sản phẩm đang chọn
+        const initialProd = select.value || currentProductId;
+        if (initialProd) {
+            updateStationProductCount(cameraId, initialProd);
+        }
     } catch (err) { console.error("Failed to load products:", err); }
+}
+
+/**
+ * Cập nhật sản lượng theo mã hàng cho trạm
+ */
+async function updateStationProductCount(cameraId, productId) {
+    if (!cameraId || !productId) return;
+    try {
+        const response = await fetch(`/api/stats/summary?camera_id=${encodeURIComponent(cameraId)}&product_id=${encodeURIComponent(productId)}`);
+        if (!response.ok) return;
+        const data = await response.json();
+        const badge = document.getElementById(`station-product-count-${cameraId}`);
+        if (badge && data && data.total_products !== undefined) {
+            badge.innerText = `Sản lượng: ${data.total_products} SP`;
+        }
+    } catch (err) {
+        console.error("Failed to update product count for station:", err);
+    }
 }
 
 /**
@@ -1251,6 +1275,13 @@ async function switchProduct(cameraId, productId) {
         
         if (result.success) {
             if (statusMsg) statusMsg.innerText = `Đã chuyển sang ${productId}`;
+            // Cập nhật ngay badge sản lượng cho mã hàng mới
+            const stationProdBadge = document.getElementById(`station-product-count-${cameraId}`);
+            if (stationProdBadge && result.total_products !== undefined) {
+                stationProdBadge.innerText = `Sản lượng: ${result.total_products} SP`;
+            } else {
+                updateStationProductCount(cameraId, productId);
+            }
             // Nạp lại checklist mới
             renderSopChecklist(cameraId);
             // Hiển thị toast thông báo

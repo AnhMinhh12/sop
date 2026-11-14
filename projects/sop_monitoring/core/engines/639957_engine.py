@@ -67,10 +67,21 @@ class ProductEngine(BaseEngine):
         self.skip_frames_counter = 0
         self.reset_dwell_start = 0.0
         self.cycle_count = 0
+        self.total_products = 0
         self.s1_withdrawn = True
         self.start_zone_entry_time = 0.0
         self.cycle_start_time = 0.0
-        
+
+        # Tải số lượng sản phẩm từ DB nếu có
+        try:
+            from shared.db.queries import EventQueries
+            today_str = time.strftime('%Y-%m-%d')
+            db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id, product_id=self.product_id)
+            self.total_products = int(db_summary.get("total_products", 0))
+            logger.info(f"ProductEngine [{self.product_id}]: Loaded today total_products = {self.total_products}")
+        except Exception as e:
+            logger.warning(f"ProductEngine [{self.product_id}]: Could not load history from DB: {e}")
+
         logger.info(f"ProductEngine [639957]: Initialized for station {self.station_id}")
         self.log_debug("--- NEW ENGINE INITIALIZED (639957) ---", self.product_id)
 
@@ -320,6 +331,7 @@ class ProductEngine(BaseEngine):
         self._hit_registered = {}
         if self.current_step_idx >= len(self.sop_steps):
             self._completed_at = now
+            self.total_products += 1
 
     def _get_status_result(self, active_zones: Dict, status: str, violation_type: str = None) -> Dict:
         step_list = [s["step_name"] for s in self.sop_steps]
@@ -349,6 +361,7 @@ class ProductEngine(BaseEngine):
             "failed_step_idx": self.failed_step_idx,
             "hit_count": self.hit_count,
             "cycle_count": self.cycle_count,
+            "total_products": self.total_products,
             "hands_info": active_zones,
             "step_list": step_list,
             "cycle_time_left": cycle_time_left,
