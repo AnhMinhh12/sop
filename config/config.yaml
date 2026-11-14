@@ -51,7 +51,7 @@ cameras:
   - id: "machine_04"
     name: "Máy 4"
     illustration: "/static/illustration/may_4.jpg"
-    rtsp_url: "data/recordings/TK_1A00-V0022.mp4"
+    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
     sop_file: "projects/sop_monitoring/config/TK_1A00-V0022.yaml"
     engine_id: "TK_1A00-V0022"
     allowed_products:
