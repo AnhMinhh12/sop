@@ -93,7 +93,7 @@ class ProductEngine(BaseEngine):
         try:
             from shared.db.queries import EventQueries
             today_str = time.strftime('%Y-%m-%d')
-            db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id)
+            db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id, product_id=self.product_id)
             self.turntable_counter.total_products = int(db_summary.get("total_products", 0))
             logger.info(f"ProductEngine [{self.product_id}]: Loaded today total_products = {self.turntable_counter.total_products}")
         except Exception as e:

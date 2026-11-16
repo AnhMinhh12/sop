@@ -47,7 +47,7 @@ models:
     conf_threshold: 0.35
     iou_threshold: 0.45
 
-cameras:
+cameras:    
   - id: "machine_04"
     name: "Máy 4"
     illustration: "/static/illustration/may_4.jpg"
@@ -62,59 +62,59 @@ cameras:
     fps_cap: 15
     conf_threshold: 0.35
 
-  - id: "machine_06"
-    name: "Máy 6"
-    illustration: "/static/illustration/may_6.png"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.211:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/TNA2269.yaml"
-    engine_id: "TNA2269"
-    allowed_products:
-      - "TNA2269"
-    yolo_model: "shared/models/yolo/TNA2269.onnx"
-    resolution: [640, 480]
-    fps_cap: 15
-    conf_threshold: 0.35
+  # - id: "machine_06"
+  #   name: "Máy 6"
+  #   illustration: "/static/illustration/may_6.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.211:554/Streaming/Channels/102"
+  #   sop_file: "projects/sop_monitoring/config/TNA2269.yaml"
+  #   engine_id: "TNA2269"
+  #   allowed_products:
+  #     - "TNA2269"
+  #   yolo_model: "shared/models/yolo/TNA2269.onnx"
+  #   resolution: [640, 480]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
 
-  - id: "machine_07"
-    name: "Máy 7"
-    illustration: "/static/illustration/may_7.png"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.47:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
-    engine_id: "TFF4040"
-    allowed_products:
-      - "TFF4040"
-      - "626287"
-    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
-    resolution: [640, 480]
-    fps_cap: 15
-    conf_threshold: 0.35
+  # - id: "machine_07"
+  #   name: "Máy 7"
+  #   illustration: "/static/illustration/may_7.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.47:554/Streaming/Channels/102"
+  #   sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+  #   engine_id: "TFF4040"
+  #   allowed_products:
+  #     - "TFF4040"
+  #     - "626287"
+  #   yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+  #   resolution: [640, 480]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
 
-  - id: "machine_09"
-    name: "Máy 9"
-    illustration: "/static/illustration/may9.jpg"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.9.72:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
-    engine_id: "KOR-H2110"
-    allowed_products:
-      - "KOR-H2110"
-    yolo_model: "shared/models/yolo/KOR-H2110.onnx"
-    resolution: [640, 480]
-    fps_cap: 15
-    conf_threshold: 0.35
+  # - id: "machine_09"
+  #   name: "Máy 9"
+  #   illustration: "/static/illustration/may9.jpg"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.9.72:554/Streaming/Channels/102"
+  #   sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
+  #   engine_id: "KOR-H2110"
+  #   allowed_products:
+  #     - "KOR-H2110"
+  #   yolo_model: "shared/models/yolo/KOR-H2110.onnx"
+  #   resolution: [640, 480]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
 
-  - id: "machine_08"
-    name: "Máy IN-HOT-LAPRAP"
-    illustration: "/static/illustration/may_8.png"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.243:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/laprap.yaml"
-    engine_id: "laprap"
-    allowed_products:
-      - "laprap"
-    yolo_model: "shared/models/yolo/laprap_8_oc.onnx"
-    resolution: [1280, 720]
-    fps_cap: 15
-    conf_threshold: 0.35
-    is_external: false
+  # - id: "machine_08"
+  #   name: "Máy IN-HOT-LAPRAP"
+  #   illustration: "/static/illustration/may_8.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.243:554/Streaming/Channels/102"
+  #   sop_file: "projects/sop_monitoring/config/laprap.yaml"
+  #   engine_id: "laprap"
+  #   allowed_products:
+  #     - "laprap"
+  #   yolo_model: "shared/models/yolo/laprap_8_oc.onnx"
+  #   resolution: [1280, 720]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
+  #   is_external: false
 
 alerts:
   audio:
