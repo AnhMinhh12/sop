@@ -100,10 +100,11 @@ class ProductEngine(BaseEngine):
         self.turntable_spin_gap_frames = 0
         self.turntable_peak_motion = 0
         self.turntable_last_count_time = 0.0
-        self.turntable_debounce_sec = 4.0
+        self.turntable_debounce_sec = 12.0
         self.max_allowed_spin_duration = 5.5  # Ngưỡng tối đa 1 lần xoay 180° (quá 5.5s liên tục = kẹt mâm / lỗi cơ khí)
         self.last_turntable_motion_score = 0
         self.is_turntable_moving = False
+        self.current_date = time.strftime('%Y-%m-%d')
 
         # Tải số lần và thời gian dừng máy, số sản phẩm đã ghi nhận trong ngày từ DB
         try:
@@ -124,6 +125,16 @@ class ProductEngine(BaseEngine):
     def update(self, hands_data: List[Dict], products_data: List[Dict] = None,
                robot_data: List[Dict] = None) -> Dict[str, Any]:
         now = time.time()
+        # Tu dong reset san luong va thong ke khi qua ngay moi (0h00)
+        today = time.strftime('%Y-%m-%d')
+        if hasattr(self, 'current_date') and today != self.current_date:
+            self.current_date = today
+            self.total_products = 0
+            self.cycle_count = 0
+            self.stop_count = 0
+            self.total_downtime_sec = 0.0
+            self.robot_pickups = 0
+            self.log_debug('[MIDNIGHT RESET] Da reset san luong sang ngay moi: ' + today, self.product_id)
         self.last_hands = hands_data
         self.last_products = products_data if products_data is not None else []
         self.last_robots = robot_data if robot_data is not None else []
@@ -943,7 +954,7 @@ class ProductEngine(BaseEngine):
         motion_threshold = int(1500 * scale_factor)
         self.is_turntable_moving = motion_score > motion_threshold
 
-        # Nhận diện tay ở nút bấm button_right (hỗ trợ thêm nếu có bấm nút)
+        # Nhận diện tay ở nút bấm button_right
         hand_in_btn = any(self._is_in_zone(side, "button_right") for side in ["left", "right"])
         if not hand_in_btn:
             btn_pts = self.zones.get("button_right", [])
@@ -958,45 +969,41 @@ class ProductEngine(BaseEngine):
                             hand_in_btn = True
                             break
 
+        # CHỐNG NHẦM TUYỆT ĐỐI: Kiểm tra xem tay người hoặc robot có đang ở trong khuôn (mold) hay không
+        hand_in_mold = any(self._is_in_zone(side, "mold") for side in ["left", "right"])
+        robot_in_mold = self._is_object_in_zone(self.last_robots, "mold")
+        is_occupying_mold = hand_in_mold or robot_in_mold
+
         # Log khi có sự kiện chuyển động đáng chú ý
         if motion_score > 1000 or hand_in_btn:
-            self.log_debug(f"[TURNTABLE PROBE] state={self.turntable_state}, score={motion_score}, moving={self.is_turntable_moving}, btn={hand_in_btn}, spin_frames={self.turntable_spin_frames}, peak={getattr(self, 'turntable_peak_motion', 0)}", self.product_id)
+            self.log_debug(f"[TURNTABLE PROBE] state={self.turntable_state}, score={motion_score}, moving={self.is_turntable_moving}, btn={hand_in_btn}, in_mold={is_occupying_mold}, spin_frames={self.turntable_spin_frames}, peak={getattr(self, 'turntable_peak_motion', 0)}", self.product_id)
 
-        # 2. Máy trạng thái hữu hạn (FSM) - BẬT CHẾ ĐỘ NHẬN DIỆN MÂM XOAY LINH HOẠT:
-        # - Nếu có bấm nút (hand_in_btn): Chờ mâm xoay trong tối đa 10.0 giây (chống trễ khí nén/cơ khí).
-        # - Nếu vẽ lại nút bấm hoặc vùng nút lệch/chưa chạm tới nút: Nếu mâm xoay thật sự (chuyển động diện rộng
-        #   đặc trưng > 5000 pixel, vượt xa bàn tay đặt phôi chỉ < 3500), hệ thống vẫn tự động kích hoạt FSM
-        #   để không bao giờ bị hụt nhịp đếm sản phẩm!
+        # 2. Máy trạng thái hữu hạn (FSM) - BẮT BUỘC CÓ BẤM NÚT (TRIGGER) -> MÂM QUAY XONG MỚI ĐẾM +2 SP
+        # Loại bỏ 100% việc tự động đếm khi tay công nhân đặt/nhấc chi tiết hoặc robot thò tay vào khuôn.
         if (curr_time - self.turntable_last_count_time) > self.turntable_debounce_sec:
             # Thoát COOLDOWN_LOCK chuyển về IDLE để sẵn sàng đón lượt xoay tiếp theo
             if self.turntable_state == 'COOLDOWN_LOCK':
                 self.turntable_state = 'IDLE'
 
             if self.turntable_state == 'IDLE':
-                # Trường hợp 1: Có ấn nút xanh (button_right)
-                if hand_in_btn:
+                # Bắt buộc phải có ấn nút xanh (button_right) và tay/robot KHÔNG kẹt trong khuôn
+                if hand_in_btn and not is_occupying_mold:
                     self.turntable_state = 'TRIGGERED_WAIT_SPIN'
                     self.turntable_trigger_time = curr_time
                     self.turntable_spin_frames = 0
                     self.turntable_spin_gap_frames = 0
                     self.turntable_peak_motion = 0
-                # Trường hợp 2: Dù vùng nút vẽ ở đâu/chưa chạm, nếu mâm bắt đầu quay mạnh (> 5000)
-                elif motion_score > int(5000 * scale_factor):
-                    self.turntable_state = 'SPINNING'
-                    self.turntable_spin_start_time = curr_time
-                    self.turntable_spin_frames = 1
-                    self.turntable_spin_gap_frames = 0
-                    self.turntable_peak_motion = motion_score
 
             elif self.turntable_state == 'TRIGGERED_WAIT_SPIN':
-                if self.is_turntable_moving:
+                # Đang chờ mâm xoay: nếu mâm xoay và tay/robot đã rút ra khỏi khuôn
+                if self.is_turntable_moving and not is_occupying_mold:
                     self.turntable_state = 'SPINNING'
                     self.turntable_spin_start_time = curr_time
                     self.turntable_spin_frames = 1
                     self.turntable_spin_gap_frames = 0
                     self.turntable_peak_motion = motion_score
                 elif (curr_time - self.turntable_trigger_time) > 10.0:
-                    # Chờ tối đa 10.0s sau khi ấn nút để bao quát toàn bộ độ trễ cơ khí
+                    # Chờ tối đa 10.0s sau khi ấn nút mà không thấy mâm quay thì tự hủy về IDLE
                     self.turntable_state = 'IDLE'
                     self.turntable_spin_frames = 0
 
@@ -1025,7 +1032,7 @@ class ProductEngine(BaseEngine):
                         # 1. Thời lượng xoay từ 0.7s đến 4.5s
                         # 2. Số khung hình chuyển động >= 6 frames (phù hợp với tốc độ live stream ~8-15 FPS)
                         # 3. Đỉnh chuyển động (Peak Motion) >= 4000 (loại trừ thao tác đặt phôi/thò tay chỉ < 3000)
-                        if self.turntable_spin_frames >= 6 and (0.7 <= actual_spin_dur <= 4.5) and (self.turntable_peak_motion >= min_peak_thresh):
+                        if self.turntable_spin_frames >= 6 and (0.7 <= actual_spin_dur <= 4.5) and (self.turntable_peak_motion >= min_peak_thresh) and not is_occupying_mold:
                             self.total_products += 2
                             self.turntable_last_count_time = curr_time
                             self.turntable_state = 'COOLDOWN_LOCK'
