@@ -69,6 +69,7 @@ push_to_nam.ps1
 
 # Environments
 .env.*
+sync_config.jsonc
 
 # IDEs & System Files
 .vscode/

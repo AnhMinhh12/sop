@@ -1,6 +1,7 @@
 import cv2
 import os
 import time
+from datetime import datetime
 import json
 import psutil
 import logging
@@ -733,7 +734,17 @@ def switch_product(camera_id):
             # Cập nhật liên kết camera - định nghĩa mới
             CameraQueries.update_camera_definition(camera_id, def_id)
             
-        return jsonify({"success": True, "message": f"Switched to {product['name']}"})
+        # Lấy sản lượng trong ngày của mã hàng này
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        prod_summary = EventQueries.get_daily_summary(today_str, camera_id=camera_id, product_id=product_id)
+        prod_count = int(prod_summary.get("total_products", 0))
+
+        return jsonify({
+            "success": True,
+            "message": f"Switched to {product['name']}",
+            "product_id": product_id,
+            "total_products": prod_count
+        })
     else:
         return jsonify({"success": False, "error": "Engine failed to switch"}), 500
 
