@@ -1450,20 +1450,8 @@ socket.on('step_update', (data) => {
     if (label) label.innerText = current_step;
     if (cycle) cycle.innerText = cycle_count;
     const stationProdBadge = document.getElementById(`station-product-count-${camera_id}`);
-    if (stationProdBadge) {
-        // Tự động kiểm tra sang ngày mới trên UI
-        const todayStr = new Date().toLocaleDateString('en-CA');
-        if (stationProdBadge.dataset.date && stationProdBadge.dataset.date !== todayStr) {
-            stationProdBadge.dataset.date = todayStr;
-            const select = document.getElementById(`product-select-${camera_id}`);
-            const curProd = select ? select.value : '';
-            if (curProd) updateStationProductCount(camera_id, curProd);
-        } else {
-            stationProdBadge.dataset.date = todayStr;
-            if (data.total_products !== undefined) {
-                stationProdBadge.innerText = `Sản lượng: ${data.total_products} SP`;
-            }
-        }
+    if (stationProdBadge && data.total_products !== undefined) {
+        stationProdBadge.innerText = `Sản lượng: ${data.total_products} SP`;
     }
     if (statusFooter) statusFooter.innerText = status_msg;
     
