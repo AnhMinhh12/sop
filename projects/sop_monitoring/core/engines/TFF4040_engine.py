@@ -100,10 +100,11 @@ class ProductEngine(BaseEngine):
         self.turntable_spin_gap_frames = 0
         self.turntable_peak_motion = 0
         self.turntable_last_count_time = 0.0
-        self.turntable_debounce_sec = 4.0
+        self.turntable_debounce_sec = 12.0
         self.max_allowed_spin_duration = 5.5  # Ngưỡng tối đa 1 lần xoay 180° (quá 5.5s liên tục = kẹt mâm / lỗi cơ khí)
         self.last_turntable_motion_score = 0
         self.is_turntable_moving = False
+        self.current_date = time.strftime('%Y-%m-%d')
 
         # Tải số lần và thời gian dừng máy, số sản phẩm đã ghi nhận trong ngày từ DB
         try:
@@ -124,6 +125,16 @@ class ProductEngine(BaseEngine):
     def update(self, hands_data: List[Dict], products_data: List[Dict] = None,
                robot_data: List[Dict] = None) -> Dict[str, Any]:
         now = time.time()
+        # Tu dong reset san luong va thong ke khi qua ngay moi (0h00)
+        today = time.strftime('%Y-%m-%d')
+        if hasattr(self, 'current_date') and today != self.current_date:
+            self.current_date = today
+            self.total_products = 0
+            self.cycle_count = 0
+            self.stop_count = 0
+            self.total_downtime_sec = 0.0
+            self.robot_pickups = 0
+            self.log_debug('[MIDNIGHT RESET] Da reset san luong sang ngay moi: ' + today, self.product_id)
         self.last_hands = hands_data
         self.last_products = products_data if products_data is not None else []
         self.last_robots = robot_data if robot_data is not None else []
