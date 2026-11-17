@@ -335,7 +335,9 @@ class ProductEngine(BaseEngine):
             current_zones = self._get_all_zones_for_step(current_step)
             if current_step.get("logic") == "robot_and_zone_absent":
                 target = current_step.get("required_zone")
-                is_in_current_area = self._is_object_in_zone(self.last_robots, target)
+                robot_in = self._is_object_in_zone(self.last_robots, target)
+                hand_in = any(self._is_in_zone(side, target) for side in ["left", "right"])
+                is_in_current_area = robot_in or hand_in
             else:
                 is_in_current_area = any(self._is_in_zone(side, z) for side in ["left", "right"] for z in current_zones)
             
@@ -636,20 +638,19 @@ class ProductEngine(BaseEngine):
     def _check_step_logic(self, step: Dict, now: float, update_status: bool = True, centroid_only: bool = False, shrink_factor: float = 0.0) -> bool:
         logic = step.get("logic")
 
-        # --- LOGIC MỚI: Robot lấy SP hoàn thành khi robot in mold + mold trống ---
+        # --- LOGIC MỚI: Robot hoặc NV lấy SP hoàn thành khi (robot hoặc tay) in mold rồi rút ra ---
         if logic == "robot_and_zone_absent":
             target = step.get("required_zone")
-            require_robot = step.get("require_robot", False)
-            require_absent = step.get("require_product_absent", False)
             min_dwell = step.get("min_dwell_sec", 0.3)
 
             robot_in_zone = self._is_object_in_zone(self.last_robots, target)
-            product_gone = not self._is_product_in_zone(target)
+            hand_in_zone = any(self._is_in_zone(side, target) for side in ["left", "right"])
+            actor_in_zone = robot_in_zone or hand_in_zone
 
-            # Dwell timer cho robot trong zone
+            # Dwell timer cho robot hoặc tay trong zone
             if target not in self._zone_last_seen:
                 self._zone_last_seen[target] = {"left": 0.0, "right": 0.0}
-            if robot_in_zone:
+            if actor_in_zone:
                 if self._zone_last_seen[target]["left"] == 0.0:
                     self._zone_last_seen[target]["left"] = now
                 dwell_ok = (now - self._zone_last_seen[target]["left"]) >= min_dwell
@@ -658,14 +659,12 @@ class ProductEngine(BaseEngine):
             else:
                 self._zone_last_seen[target]["left"] = 0.0
 
-            if require_robot:
-                if not self.robot_entered_zone.get(target, False):
-                    return False
-                if robot_in_zone:
-                    return False
-
-            if require_absent and not product_gone:
+            # Điều kiện hoàn thành: Đã từng thò vào khuôn và hiện tại ĐÃ RÚT RA HẲN
+            if not self.robot_entered_zone.get(target, False):
                 return False
+            if actor_in_zone:
+                return False
+
             return True
 
         if logic == "zone_trigger":

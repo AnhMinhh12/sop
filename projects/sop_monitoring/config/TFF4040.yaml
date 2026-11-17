@@ -22,12 +22,11 @@ camera_zones:
     work_area: [[0.18, 0.508], [0.658, 0.272], [0.95, 0.875], [0.256, 0.961]]
 
   # --- Vùng ROI cho Máy 6 (Camera 6) ---
-  # (Khi vẽ ROI trên Camera 6 xong, dán tọa độ máy 6 vào đây)
   machine_06:
     mold: [[0.27, 0.706], [0.561, 0.597], [0.666, 0.986], [0.286, 0.972]]
-    button_right: [[0.269, 0.708], [0.361, 0.675], [0.381, 0.767], [0.284, 0.817]]
-    middle_table: [[0.409, 0.456], [0.527, 0.389], [0.573, 0.478], [0.448, 0.561]]
-    work_area: [[0.18, 0.508], [0.658, 0.272], [0.95, 0.875], [0.256, 0.961]]
+    button_right: [[0.128, 0.6], [0.222, 0.583], [0.239, 0.717], [0.138, 0.733]]
+    middle_table: [[0.3, 0.389], [0.52, 0.322], [0.545, 0.5], [0.322, 0.569]]
+    work_area: [[0.0, 0.253], [0.805, 0.228], [0.884, 0.983], [0.064, 0.978]]
 
 # Vùng dự phòng mặc định (Fallback nếu camera khác chưa có trong camera_zones)
 zones:
@@ -37,14 +36,11 @@ zones:
   work_area: [[0.18, 0.508], [0.658, 0.272], [0.95, 0.875], [0.256, 0.961]]
 # QUY TRÌNH SOP CHI TIẾT (5 BƯỚC MỚI)
 steps:
-  # Bước 1: Robot lấy 2 sản phẩm ra khỏi khuôn
-  # Hoàn thành khi: robot ở trong mold + mold không còn sản phẩm
+  # Bước 1: Robot hoặc nhân viên lấy 2 sản phẩm ra khỏi khuôn
   - step_order: 1
-    step_name: "Robot lấy 2 SP từ khuôn"
+    step_name: "Lấy 2 SP từ khuôn"
     logic: "robot_and_zone_absent"
     required_zone: "mold"
-    require_robot: true
-    require_product_absent: true
     min_dwell_sec: 0.3
 
   # Bước 2: Công nhân thò 2 tay vào lấy 2 slider từ khuôn ra bàn giữa
