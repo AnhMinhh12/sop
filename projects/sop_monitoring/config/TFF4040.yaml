@@ -12,14 +12,28 @@ production_counter:
   cooldown_seconds: 5.0               # Khóa chống đếm đúp trong 5.0s
   motion_threshold: 0.05              # Ngưỡng pixel chuyển động tối thiểu 5%
 
-# ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS)
+# ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS) THEO TỪNG CAMERA / MÁY
+camera_zones:
+  # --- Vùng ROI cho Máy 7 (Camera 7) ---
+  machine_07:
+    mold: [[0.425, 0.719], [0.606, 0.578], [0.744, 0.85], [0.514, 1.0]]
+    button_right: [[0.269, 0.708], [0.361, 0.675], [0.381, 0.767], [0.284, 0.817]]
+    middle_table: [[0.409, 0.456], [0.527, 0.389], [0.573, 0.478], [0.448, 0.561]]
+    work_area: [[0.18, 0.508], [0.658, 0.272], [0.95, 0.875], [0.256, 0.961]]
+
+  # --- Vùng ROI cho Máy 6 (Camera 6) ---
+  # (Khi vẽ ROI trên Camera 6 xong, dán tọa độ máy 6 vào đây)
+  machine_06:
+    mold: [[0.27, 0.706], [0.561, 0.597], [0.666, 0.986], [0.286, 0.972]]
+    button_right: [[0.269, 0.708], [0.361, 0.675], [0.381, 0.767], [0.284, 0.817]]
+    middle_table: [[0.409, 0.456], [0.527, 0.389], [0.573, 0.478], [0.448, 0.561]]
+    work_area: [[0.18, 0.508], [0.658, 0.272], [0.95, 0.875], [0.256, 0.961]]
+
+# Vùng dự phòng mặc định (Fallback nếu camera khác chưa có trong camera_zones)
 zones:
-  # --- Tọa độ Camera thực tế ---
   mold: [[0.425, 0.719], [0.606, 0.578], [0.744, 0.85], [0.514, 1.0]]
-  # Nới rộng vùng nút bấm button_right để công nhân bấm là nhận ngay
   button_right: [[0.269, 0.708], [0.361, 0.675], [0.381, 0.767], [0.284, 0.817]]
   middle_table: [[0.409, 0.456], [0.527, 0.389], [0.573, 0.478], [0.448, 0.561]]
-  # Vùng tham chiếu để chọn 2 tay gần nhất (bao quanh mold + middle_table)
   work_area: [[0.18, 0.508], [0.658, 0.272], [0.95, 0.875], [0.256, 0.961]]
 # QUY TRÌNH SOP CHI TIẾT (5 BƯỚC MỚI)
 steps:

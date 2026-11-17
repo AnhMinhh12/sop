@@ -219,7 +219,7 @@ def _start_full_mode(config: dict):
             continue
 
         logger.info(f"Main: Loading engine '{engine_id}' for {cam_id}...")
-        engine = EngineLoader.create_engine(engine_id, sop_def)
+        engine = EngineLoader.create_engine(engine_id, sop_def, camera_id=cam_id)
         violation_detector = ViolationDetector(cam_id)
 
         # Tạo Processor
