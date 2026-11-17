@@ -438,12 +438,13 @@ class FrameProcessor:
         """Thay đổi engine logic của trạm sang một mã sản phẩm khác."""
         logger.info(f"FrameProcessor [{self.cam_id}]: Switching to product engine '{product_id}'...")
         try:
-            new_engine = EngineLoader.create_engine(product_id, sop_config)
+            resolved_sop = EngineLoader.resolve_zones_for_camera(sop_config, self.cam_id)
+            new_engine = EngineLoader.create_engine(product_id, resolved_sop, camera_id=self.cam_id)
             
             # Tạm thời khóa để đổi engine
             with self._monitoring_lock:
                 self.engine = new_engine
-                self.sop_config = sop_config
+                self.sop_config = resolved_sop
                 self.engine.reset()
                 self._completion_logged = False
                 self.latest_status = {"sop_status": "idle", "progress_percent": 0}
