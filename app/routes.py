@@ -217,11 +217,29 @@ def get_ui_manifest():
 @app.route('/api/cameras')
 def get_cameras():
     config = ConfigLoader.load_config()
+    today_str = time.strftime('%Y-%m-%d')
     cameras = []
     for camera in config.get("cameras", []):
         item = dict(camera)
         processor = processors.get(camera.get("id"))
         item['monitoring_enabled'] = processor.monitoring_enabled if processor else None
+        
+        # Lấy thông tin mã sản phẩm đang chạy và sản lượng trong ngày
+        active_product = None
+        total_products = 0
+        if processor and getattr(processor, 'engine', None):
+            active_product = getattr(processor.engine, 'product_id', None)
+            total_products = getattr(processor.engine, 'total_products', 0)
+        else:
+            active_product = camera.get("engine_id")
+            try:
+                summary = EventQueries.get_daily_summary(today_str, camera_id=camera.get("id"), product_id=active_product)
+                total_products = int(summary.get("total_products", 0))
+            except Exception:
+                total_products = 0
+
+        item['current_product'] = active_product or camera.get("engine_id")
+        item['total_products'] = total_products
         cameras.append(item)
     return jsonify(cameras)
 

@@ -110,7 +110,7 @@ class ProductEngine(BaseEngine):
         try:
             from shared.db.queries import EventQueries
             today_str = time.strftime('%Y-%m-%d')
-            db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id)
+            db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id, product_id=self.product_id)
             self.stop_count = int(db_summary.get("total_downtime_count", 0))
             self.total_downtime_sec = float(db_summary.get("total_downtime_sec", 0.0))
             self.robot_pickups = int(db_summary.get("robot_pickups", 0))
@@ -589,6 +589,7 @@ class ProductEngine(BaseEngine):
             "machine_status": "stopped" if self.is_machine_stopped else "running",
             "robot_pickups": getattr(self, "robot_pickups", 0),
             "total_products": getattr(self, "total_products", 0),
+            "product_id": getattr(self, "product_id", "TFF4040"),
             "turntable_state": getattr(self, "turntable_state", "IDLE"),
             "is_turntable_moving": getattr(self, "is_turntable_moving", False)
         }

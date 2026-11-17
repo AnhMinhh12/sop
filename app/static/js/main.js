@@ -1034,7 +1034,10 @@ function renderOverviewGrid(cameras) {
         card.innerHTML = `
             <div class="overview-header-icon">${illustrationHtml}<div class="status-badge" id="status-badge-${cam.id}">${cam.monitoring_enabled === false ? 'ĐÃ TẮT' : 'INIT'}</div></div>
             <div class="overview-info">
-                <div class="overview-header"><span class="overview-name">${cam.name}</span><span id="cycle-count-${cam.id}" class="cycle-badge">0</span></div>
+                <div class="overview-header">
+                    <span class="overview-name">${cam.name}</span>
+                    <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full text-xs">${cam.current_product || 'SP'}: ${cam.total_products || 0} SP</span>
+                </div>
                 <div id="step-name-${cam.id}" class="overview-step">${cam.monitoring_enabled === false ? 'Đã tắt giám sát' : 'Ready'}</div>
                 <div class="progress-bar-container"><div class="progress-bar"><div id="progress-${cam.id}" class="progress-fill" style="width: 0%"></div></div></div>
                 ${monitoringButton(cam)}
@@ -1270,7 +1273,7 @@ async function updateStationProductCount(cameraId, productId) {
         const data = await response.json();
         const badge = document.getElementById(`station-product-count-${cameraId}`);
         if (badge && data && data.total_products !== undefined) {
-            badge.innerText = `Sản lượng: ${data.total_products} SP`;
+            badge.innerText = `${productId}: ${data.total_products} SP`;
         }
     } catch (err) {
         console.error("Failed to update product count for station:", err);
@@ -1299,7 +1302,7 @@ async function switchProduct(cameraId, productId) {
             // Cập nhật ngay badge sản lượng cho mã hàng mới
             const stationProdBadge = document.getElementById(`station-product-count-${cameraId}`);
             if (stationProdBadge && result.total_products !== undefined) {
-                stationProdBadge.innerText = `Sản lượng: ${result.total_products} SP`;
+                stationProdBadge.innerText = `${productId}: ${result.total_products} SP`;
             } else {
                 updateStationProductCount(cameraId, productId);
             }
@@ -1451,7 +1454,8 @@ socket.on('step_update', (data) => {
     if (cycle) cycle.innerText = cycle_count;
     const stationProdBadge = document.getElementById(`station-product-count-${camera_id}`);
     if (stationProdBadge && data.total_products !== undefined) {
-        stationProdBadge.innerText = `Sản lượng: ${data.total_products} SP`;
+        const prodCode = data.product_id || (document.getElementById(`product-select-${camera_id}`)?.value) || 'SP';
+        stationProdBadge.innerText = `${prodCode}: ${data.total_products} SP`;
     }
     if (statusFooter) statusFooter.innerText = status_msg;
     

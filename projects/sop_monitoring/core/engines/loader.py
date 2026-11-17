@@ -54,6 +54,8 @@ class EngineLoader:
         cam_zones = config.get("camera_zones", {})
 
         target_cam = camera_id or config.get("station_id") or config.get("camera_id")
+        if target_cam:
+            resolved_config["station_id"] = str(target_cam).strip()
         if cam_zones and target_cam:
             target_str = str(target_cam).strip()
             # Tìm kiếm key khớp: machine_06, station_06, 06...
