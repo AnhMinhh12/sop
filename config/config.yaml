@@ -30,10 +30,10 @@ products:
     sop_file: "projects/sop_monitoring/config/TNA2269.yaml"  
     yolo_model: "shared/models/yolo/TNA2269.onnx"
 
-  - id: "TK_1A00-V0022"
-    name: "TK_1A00-V0022"
-    sop_file: "projects/sop_monitoring/config/TK_1A00-V0022.yaml"
-    yolo_model: "shared/models/yolo/TK_1A00-V0022.onnx"
+  - id: "1A007302-V0022"
+    name: "1A007302-V0022"
+    sop_file: "projects/sop_monitoring/config/1A007302-V0022.yaml"
+    yolo_model: "shared/models/yolo/1A007302-V0022.onnx"
 
   - id: "639957"
     name: "639957"
@@ -65,11 +65,11 @@ cameras:
   #   name: "Máy 4"
   #   illustration: "/static/illustration/may_4.jpg"
   #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
-  #   sop_file: "projects/sop_monitoring/config/TK_1A00-V0022.yaml"
-  #   engine_id: "TK_1A00-V0022"
+  #   sop_file: "projects/sop_monitoring/config/1A007302-V0022.yaml"
+  #   engine_id: "1A007302-V0022"
   #   allowed_products:
   #     - "639957"
-  #     - "TK_1A00-V0022"
+  #     - "1A007302-V0022"
   #   yolo_model: "shared/models/yolo/639957.onnx"
   #   resolution: [640, 480]
   #   fps_cap: 15
