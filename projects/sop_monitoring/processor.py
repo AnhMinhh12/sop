@@ -460,6 +460,21 @@ class FrameProcessor:
         if not hasattr(self.engine, 'zones') or not self.engine.zones:
             return detections
         
+        # 1. Nếu có định nghĩa vùng 'work_area', ưu tiên lọc trực tiếp bằng polygon work_area
+        work_area_pts = self.engine.zones.get("work_area")
+        if work_area_pts:
+            poly = np.array(work_area_pts, dtype=np.float32)
+            filtered = []
+            for det in detections:
+                bbox = det["bbox"]
+                cx = ((bbox[0] + bbox[2]) / 2) / self._target_w
+                cy = ((bbox[1] + bbox[3]) / 2) / self._target_h
+                # Cho phép biên độ nhỏ ra ngoài work_area (margin ~ 0.02)
+                if cv2.pointPolygonTest(poly, (float(cx), float(cy)), True) >= -0.02:
+                    filtered.append(det)
+            return filtered
+
+        # 2. Fallback: Lọc theo bounding box bao quanh tất cả các zones
         xs = []
         ys = []
         for pts in self.engine.zones.values():

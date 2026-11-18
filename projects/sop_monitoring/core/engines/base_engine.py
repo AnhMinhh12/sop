@@ -66,9 +66,10 @@ class BaseEngine(ABC):
         dists = []
         for hand in hands_data:
             cx, cy = hand["centroid"]
-            # pointPolygonTest signed distance: âm = ngoài, dương = trong
-            d = abs(cv2.pointPolygonTest(poly, (cx, cy), True))
-            dists.append((d, hand["label"].lower()))
+            # pointPolygonTest signed distance: dương = nằm trong, âm = nằm ngoài
+            # Sắp xếp theo -signed_dist: Tay nằm càng sâu bên trong polygon sẽ có điểm âm lớn nhất -> ưu tiên chọn trước
+            signed_dist = cv2.pointPolygonTest(poly, (float(cx), float(cy)), True)
+            dists.append((-signed_dist, hand["label"].lower()))
         dists.sort(key=lambda x: x[0])
 
         available_sides = set(h["label"].lower() for h in hands_data)
