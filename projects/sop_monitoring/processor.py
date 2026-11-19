@@ -183,7 +183,10 @@ class FrameProcessor:
                             and (d["bbox"][2] - d["bbox"][0]) <= frame.shape[1] * 0.35
                             and (d["bbox"][3] - d["bbox"][1]) <= frame.shape[0] * 0.35
                         ]
-                        self._cached_products = [d for d in detections if d.get("class") in ["sp", "part_hand", "part_tray", "screw"]]
+                        self._cached_products = [
+                            d for d in detections 
+                            if d.get("class") in ["sp", "part_hand", "part_tray", "screw", "product", "accessory", "component", "tap_tool"]
+                        ]
                         self._cached_robots = [d for d in detections if d.get("class") == "robot"]
                 
                         # 1. Lọc tay ngoài vùng làm việc bằng Dynamic ROI
@@ -229,12 +232,22 @@ class FrameProcessor:
                     if hasattr(self.engine, "draw_hud"):
                         display_frame = self.engine.draw_hud(display_frame)
                     else:
-                        prod_color = (255, 0, 0)
                         for p in self._cached_products:
                             bbox = p["bbox"]
-                            cv2.rectangle(display_frame, (int(bbox[0]), int(bbox[1])), (int(bbox[2]), int(bbox[3])), prod_color, 2)
-                            cv2.putText(display_frame, "Product", (int(bbox[0]), int(bbox[1] - 5)),
-                                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, prod_color, 1, cv2.LINE_AA)
+                            p_cls = p.get("class", "product")
+                            # Phân biệt màu và label hiển thị
+                            if p_cls in ["accessory", "component"]:
+                                p_color = (0, 165, 255) # Cam cho linh kiện
+                                p_label = "Linh kien"
+                            elif p_cls == "tap_tool":
+                                p_color = (255, 0, 255) # Tím hồng cho dụng cụ đập
+                                p_label = "Tap tool"
+                            else:
+                                p_color = (255, 0, 0) # Xanh dương cho sản phẩm
+                                p_label = "San pham"
+                            cv2.rectangle(display_frame, (int(bbox[0]), int(bbox[1])), (int(bbox[2]), int(bbox[3])), p_color, 2)
+                            cv2.putText(display_frame, f"{p_label} {p.get('confidence', 0):.2f}", (int(bbox[0]), int(bbox[1] - 5)),
+                                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, p_color, 1, cv2.LINE_AA)
 
                     # Vẽ robot arm (nếu được phát hiện) bằng màu hồng
                     for r in self._cached_robots:
