@@ -45,6 +45,11 @@ products:
     sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
     yolo_model: "shared/models/yolo/KOR-H2110.onnx"
 
+  - id: "K1B-H2110-0000=1JK"
+    name: "K1B-H2110-0000=1JK"
+    sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
+    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
+
 
 inference:
   device: "cpu"
@@ -64,44 +69,77 @@ cameras:
   # - id: "machine_04"
   #   name: "Máy 4"
   #   illustration: "/static/illustration/may_4.jpg"
-  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
+  #   rtsp_url: "D:/htmp/sop/data/recordings/K1B-H2110-0000=1JK_2.mp4"
+  #   sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
+  #   engine_id: "K1B-H2110-0000=1JK"
+  #   allowed_products:
+  #     - "639957"
+  #     - "1A007302-V0022"
+  #     - "K1B-H2110-0000=1JK"
+  #   yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
+  #   resolution: [1280, 720]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
+
+  # - id: "machine_04"
+  #   name: "Máy 4"
+  #   illustration: "/static/illustration/may_4.jpg"
+  #   # rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
+  #   rtsp_url: "D:/htmp/sop/data/recordings/1A007302-V0022.mp4"
   #   sop_file: "projects/sop_monitoring/config/1A007302-V0022.yaml"
   #   engine_id: "1A007302-V0022"
   #   allowed_products:
   #     - "639957"
   #     - "1A007302-V0022"
-  #   yolo_model: "shared/models/yolo/639957.onnx"
+  #     - "K1B-H2110-0000=1JK"
+  #   yolo_model: "shared/models/yolo/1A007302-V0022.onnx"
+  #   resolution: [1280, 720]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
+
+  - id: "machine_04"
+    name: "Máy 4"
+    illustration: "/static/illustration/may_4.jpg"
+    # rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
+    rtsp_url: "D:/htmp/sop/data/recordings/K1B-H2110-0000=1JK_3.mp4"
+    sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
+    engine_id: "K1B-H2110-0000=1JK"
+    allowed_products:
+      - "639957"
+      - "1A007302-V0022"
+      - "K1B-H2110-0000=1JK"
+    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
+    resolution: [1280, 720]
+    fps_cap: 15
+    conf_threshold: 0.35
+
+  # - id: "machine_06"
+  #   name: "Máy 6"
+  #   illustration: "/static/illustration/may_6.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.211:554/Streaming/Channels/102"
+  #   sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+  #   engine_id: "TFF4040"
+  #   allowed_products:
+  #     - "TFF4040"
+  #     - "TNA2269"
+  #   yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
   #   resolution: [640, 480]
   #   fps_cap: 15
   #   conf_threshold: 0.35
 
-  - id: "machine_06"
-    name: "Máy 6"
-    illustration: "/static/illustration/may_6.png"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.211:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
-    engine_id: "TFF4040"
-    allowed_products:
-      - "TFF4040"
-      - "TNA2269"
-    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
-    resolution: [640, 480]
-    fps_cap: 15
-    conf_threshold: 0.35
-
-  - id: "machine_07"
-    name: "Máy 7"
-    illustration: "/static/illustration/may_7.png"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.47:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
-    engine_id: "TFF4040"
-    allowed_products:
-      - "TFF4040"
-      - "626287"
-    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
-    resolution: [640, 480]
-    fps_cap: 15
-    conf_threshold: 0.35
+  # - id: "machine_07"
+  #   name: "Máy 7"
+  #   illustration: "/static/illustration/may_7.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.47:554/Streaming/Channels/102"
+  #   sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+  #   engine_id: "TFF4040"
+  #   allowed_products:
+  #     - "TFF4040"
+  #     - "626287"
+  #   yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+  #   resolution: [640, 480]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
 
   # - id: "machine_09"
   #   name: "Máy 9"

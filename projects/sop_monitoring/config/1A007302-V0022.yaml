@@ -1,0 +1,65 @@
+station_id: "04"
+station_name: "Station 04 - Máy 4 (TK_1A00-V0022)"
+
+# ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS)
+zones:
+  # # Khuôn dập / mâm xoay (ở góc dưới bên phải màn hình)
+  # mold: [[0.241, 0.45], [0.395, 0.169], [0.598, 0.394], [0.452, 0.756]]
+  # # Khung nhỏ tâm khuôn: vị trí sản phẩm nhựa đen nhô lên sau khi ép xong
+  # product_popup: [[0.359, 0.386], [0.433, 0.264], [0.522, 0.403], [0.452, 0.508]]
+  # # Bàn giữa (hộp chứa 2 linh kiện hạt tròn/bi nhỏ)
+  # middle_table: [[0.091, 0.339], [0.241, 0.086], [0.334, 0.186], [0.17, 0.469]]
+  # # Nút bấm an toàn bên trái
+  # button_left: [[0.3, 0.133], [0.362, 0.072], [0.411, 0.114], [0.338, 0.175]]
+  # # Nút bấm an toàn bên phải
+  # button_right: [[0.087, 0.497], [0.048, 0.656], [0.1, 0.681], [0.15, 0.503]]
+  # # Vùng tham chiếu chọn tay thao tác
+  # work_area: [[0.037, 0.519], [0.358, 0.067], [0.658, 0.397], [0.412, 0.931]]
+
+  # Khuôn ép / mâm xoay (khuôn nằm ở bên phải)
+  mold: [[0.445, 0.554], [0.553, 0.351], [0.77, 0.593], [0.681, 0.874]]
+  # Khay/hộp chứa linh kiện cần lắp 
+  box_component: [[0.243, 0.528], [0.41, 0.264], [0.506, 0.365], [0.334, 0.657]]
+  # Nút bấm khởi động bên trái (nút tròn màu xanh phía dưới)
+  button_left: [[0.476, 0.322], [0.543, 0.236], [0.581, 0.297], [0.52, 0.404]]
+  # Nút bấm khởi động bên phải (nút màu xanh phía trên khay linh kiện)
+  button_right: [[0.254, 0.667], [0.196, 0.821], [0.265, 0.867], [0.316, 0.692]]
+  # Vùng làm việc tổng thể
+  work_area: [[0.016, 0.635], [0.587, 0.068], [0.965, 0.454], [0.742, 0.989]]
+
+# QUY TRÌNH SOP CHI TIẾT (3 BƯỚC CHO MÃ HÀNG TK_1A00-V0022)
+steps:
+  # Bước 1: Lấy sản phẩm ra khỏi khuôn
+  - step_order: 1
+    step_name: "Lấy sản phẩm ra khỏi khuôn"
+    logic: "zone_trigger"
+    active_hand: "any"
+    required_zone: "mold"
+    min_dwell_sec: 0.3
+
+  # Bước 2: Lắp 2 linh kiện vào khuôn (lấy từ bàn giữa, lắp đủ 2 lần vào khuôn)
+  - step_order: 2
+    step_name: "Lắp 2 linh kiện vào khuôn"
+    logic: "multi_trigger"
+    active_hand: "any"
+    source_zone: "middle_table"
+    required_zone: "mold"
+    required_count: 2
+    min_dwell_sec: 0.25
+
+  # Bước 3: 2 tay đồng thời bấm 2 nút khởi động mâm xoay 180 độ
+  - step_order: 3
+    step_name: "2 tay đồng thời bấm 2 nút"
+    logic: "dual_task"
+    left_zone: "button_left"
+    right_zone: "button_right"
+    min_dwell_sec: 0.25
+    max_button_delay_sec: 0.6
+
+config:
+  violation_tolerance: 8
+  idle_timeout_frames: 120
+  transition_timeout_sec: 60.0
+  min_step_dwell_sec: 0.15
+  restart_allowed_until_step: 1
+  max_cycle_time_sec: 60.0
