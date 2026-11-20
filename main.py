@@ -206,11 +206,13 @@ def _start_full_mode(config: dict):
             sop_def = ConfigLoader.load_sop_definition(clean_sid)
 
         # Đồng bộ DB
-        def_name = sop_def.get("station_name", f"SOP {station_id}")
-        def_id = DefinitionQueries.upsert_definition(def_name, total_steps=len(sop_def.get("steps", [])))
-        if def_id:
-            DefinitionQueries.sync_steps(def_id, sop_def.get("steps", []))
-            CameraQueries.upsert_camera(station_id, cam_cfg["name"], cam_cfg["rtsp_url"], def_id)
+        def_name = sop_def.get("station_name", f"SOP {station_id}") if sop_def else f"SOP {station_id}"
+        def_id = None
+        if sop_def:
+            def_id = DefinitionQueries.upsert_definition(def_name, total_steps=len(sop_def.get("steps", [])))
+            if def_id:
+                DefinitionQueries.sync_steps(def_id, sop_def.get("steps", []))
+        CameraQueries.upsert_camera(station_id, cam_cfg["name"], cam_cfg["rtsp_url"], def_id)
 
         # Load Engine
         engine_id = cam_cfg.get("engine_id")

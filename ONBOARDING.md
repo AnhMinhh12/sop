@@ -51,7 +51,9 @@ Dự án áp dụng triết lý **"Work Per Machine"** (Mỗi người làm ch�
 
 | Máy / Station ID | Mã Sản Phẩm | Loại Thao Tác | YOLO Model | Trạng thái hiện tại | Phụ trách |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Máy 3** (`machine_03`) | *(Chưa gán)* | Khảo sát (`192.168.103.20`) | *(Chưa gán)* | 🔧 Khảo sát / Setup | Mới thêm |
 | **Máy 4** (`machine_04`) | `639957` | Dập / Ép nhựa | `639957.onnx` | Đang vận hành ổn định | Duy trì chung |
+| **Máy 5** (`machine_05`) | *(Chưa gán)* | Khảo sát (`192.168.103.22`) | *(Chưa gán)* | 🔧 Khảo sát / Setup | Mới thêm |
 | **Máy 6** (`machine_06`) | `TNA2269` | Dập khuôn | `TNA2269.onnx` | Đang vận hành ổn định | Duy trì chung |
 | **Máy 7** (`machine_07`) | `TFF4040`, `626287` | Dập 2 chi tiết | `TFF4040_FINAL2.onnx` | Đang vận hành chuẩn mẫu | **Mình phụ trách** |
 | **Máy 8** (`machine_08`) | `laprap` | **Lắp 8 ốc trắng** | Đang nâng cấp v2 | **Nhiệm vụ trọng tâm của bạn & mình** | **Bạn + Mình hỗ trợ** |
