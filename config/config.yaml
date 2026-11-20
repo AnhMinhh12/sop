@@ -61,6 +61,18 @@ models:
     iou_threshold: 0.45
 
 cameras:    
+  # - id: "machine_03"
+  #   name: "Máy 3"
+  #   illustration: "/static/illustration/may_3.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.20:554/Streaming/Channels/102"
+  #   sop_file: ""
+  #   engine_id: ""
+  #   allowed_products: []
+  #   yolo_model: ""
+  #   resolution: [640, 480]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
+
   # - id: "machine_04"
   #   name: "Máy 4"
   #   illustration: "/static/illustration/may_4.jpg"
@@ -71,6 +83,18 @@ cameras:
   #     - "639957"
   #     - "1A007302-V0022"
   #   yolo_model: "shared/models/yolo/639957.onnx"
+  #   resolution: [640, 480]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
+
+  # - id: "machine_05"
+  #   name: "Máy 5"
+  #   illustration: "/static/illustration/may_5.png"
+  #   rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.22:554/Streaming/Channels/102"
+  #   sop_file: ""
+  #   engine_id: ""
+  #   allowed_products: []
+  #   yolo_model: ""
   #   resolution: [640, 480]
   #   fps_cap: 15
   #   conf_threshold: 0.35
