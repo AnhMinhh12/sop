@@ -70,28 +70,29 @@ cameras:
     name: "Máy 3"
     illustration: "/static/illustration/may_3.png"
     rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.20:554/Streaming/Channels/102"
-    sop_file: ""
-    engine_id: ""
-    allowed_products: []
-    yolo_model: ""
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    engine_id: "TFF4040"
+    allowed_products:
+      - "TFF4040"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
     resolution: [640, 480]
     fps_cap: 15
     conf_threshold: 0.35
 
-  - id: "machine_04"
-    name: "Máy 4"
-    illustration: "/static/illustration/may_4.jpg"
-    rtsp_url: "D:/htmp/sop/data/recordings/K1B-H2110-0000=1JK_2.mp4"
-    sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
-    engine_id: "K1B-H2110-0000=1JK"
-    allowed_products:
-      - "639957"
-      - "1A007302-V0022"
-      - "K1B-H2110-0000=1JK"
-    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
-    resolution: [1280, 720]
-    fps_cap: 15
-    conf_threshold: 0.35
+  # - id: "machine_04"
+  #   name: "Máy 4"
+  #   illustration: "/static/illustration/may_4.jpg"
+  #   rtsp_url: "D:/htmp/sop/data/recordings/K1B-H2110-0000=1JK_2.mp4"
+  #   sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
+  #   engine_id: "K1B-H2110-0000=1JK"
+  #   allowed_products:
+  #     - "639957"
+  #     - "1A007302-V0022"
+  #     - "K1B-H2110-0000=1JK"
+  #   yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
+  #   resolution: [1280, 720]
+  #   fps_cap: 15
+  #   conf_threshold: 0.35
 
   - id: "machine_04"
     name: "Máy 4"
@@ -113,10 +114,11 @@ cameras:
     name: "Máy 5"
     illustration: "/static/illustration/may_5.png"
     rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.22:554/Streaming/Channels/102"
-    sop_file: ""
-    engine_id: ""
-    allowed_products: []
-    yolo_model: ""
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    engine_id: "TFF4040"
+    allowed_products:
+      - "TFF4040"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
     resolution: [640, 480]
     fps_cap: 15
     conf_threshold: 0.35
