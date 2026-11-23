@@ -102,7 +102,7 @@ class ProductEngine(BaseEngine):
         logger.info(f"ProductEngine [{self.product_id}]: Initialized successfully for station {self.station_id}")
         self.log_debug(f"--- NEW ENGINE INITIALIZED ({self.product_id}) ---", self.product_id)
 
-    def update_turntable_motion(self, frame: np.ndarray, curr_time: float) -> None:
+    def update_turntable_motion(self, frame: np.ndarray, curr_time: float, products_data: Optional[List[Dict]] = None) -> None:
         """Được FrameProcessor gọi mỗi frame để theo dõi chuyển động MOG2 trên mâm xoay."""
         turntable_poly = self.zones.get("mold") or self.zones.get("work_area")
         if not turntable_poly:
@@ -111,14 +111,15 @@ class ProductEngine(BaseEngine):
         popup_poly = self.zones.get("product_popup")
         hand_in_mold = any(self._is_in_zone(side, "mold") for side in ["left", "right"])
 
-        # Cập nhật bộ đếm mâm xoay
+        # Cập nhật bộ đếm mâm xoay (kèm danh sách sản phẩm nhận diện trong khuôn)
         self.turntable_counter.update(
             frame=frame,
             curr_time=curr_time,
             turntable_poly_normalized=turntable_poly,
             popup_poly_normalized=popup_poly,
             is_button_triggered=self.both_buttons_pressed,
-            is_hand_in_mold=hand_in_mold
+            is_hand_in_mold=hand_in_mold,
+            products_data=products_data if products_data is not None else getattr(self, "last_products", [])
         )
 
         # Cảnh báo an toàn nếu tay nằm trong khuôn khi mâm đang xoay sau khi ấn nút

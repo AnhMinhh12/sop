@@ -1,0 +1,89 @@
+station_id: "machine_03"
+station_name: "Station 03 - Máy 3 (TFR1612)"
+
+# CẤU HÌNH BỘ ĐẾM SẢN PHẨM DÙNG CHUNG (UNIVERSAL COUNTER)
+production_counter:
+  enabled: true
+  products_per_cycle: 2               # Định mức: +2 sản phẩm mỗi lần xoay mâm
+  trigger_mode: "dual_button"         # 2 tay đồng thời ấn 2 nút xanh trái & phải
+  button_zones: ["button_left", "button_right"]
+  motion_verify_zone: "mold"           # Kiểm tra chuyển động mâm xoay ở vùng khuôn
+  verify_timeout_seconds: 2.5         # Chờ mâm xoay trong 2.5s sau khi ấn nút
+  cooldown_seconds: 5.0               # Khóa chống đếm đúp trong 5.0s
+  motion_threshold: 0.05              # Ngưỡng pixel chuyển động tối thiểu 5%
+
+# ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS) THEO TỪNG CAMERA / MÁY
+camera_zones:
+  # --- Vùng ROI cho Máy 3 (Camera 3) ---
+  machine_03:
+    mold: [[0.378, 0.436], [0.662, 0.482], [0.696, 0.994], [0.339, 0.992]]
+    button_left: [[0.608, 0.307], [0.673, 0.321], [0.689, 0.403], [0.602, 0.41]]
+    button_right: [[0.241, 0.204], [0.335, 0.24], [0.34, 0.347], [0.236, 0.346]]
+    middle_table: [[0.348, 0.011], [0.662, 0.074], [0.662, 0.332], [0.334, 0.269]]
+    work_area: [[0.109, 0.046], [0.919, 0.062], [0.907, 0.965], [0.121, 0.949]]
+    ignore_product_zone: [[0.620, 0.360], [0.750, 0.360], [0.750, 0.520], [0.620, 0.520]]
+
+# Vùng dự phòng mặc định (Fallback nếu camera khác chưa có trong camera_zones)
+zones:
+  mold: [[0.378, 0.436], [0.662, 0.482], [0.696, 0.994], [0.339, 0.992]]
+  button_left: [[0.617, 0.332], [0.669, 0.336], [0.681, 0.399], [0.614, 0.403]]
+  button_right: [[0.249, 0.233], [0.322, 0.243], [0.324, 0.322], [0.249, 0.31]]
+  middle_table: [[0.348, 0.011], [0.662, 0.074], [0.662, 0.332], [0.334, 0.269]]
+  work_area: [[0.109, 0.046], [0.919, 0.062], [0.907, 0.965], [0.121, 0.949]]
+  ignore_product_zone: [[0.620, 0.360], [0.750, 0.360], [0.750, 0.520], [0.620, 0.520]]
+
+# QUY TRÌNH SOP CHI TIẾT (5 BƯỚC CHO MÃ TFR1612)
+steps:
+  # Bước 1: Robot hoặc nhân viên lấy 2 sản phẩm ra khỏi khuôn
+  - step_order: 1
+    step_name: "Lấy 2 SP từ khuôn"
+    logic: "robot_and_zone_absent"
+    required_zone: "mold"
+    min_dwell_sec: 0.3
+
+  # Bước 2: Công nhân thò 2 tay vào lấy 2 slider từ khuôn ra bàn giữa
+  - step_order: 2
+    step_name: "Tay lấy 2 Slider từ khuôn"
+    logic: "multi_trigger"
+    required_zone: "mold"
+    active_hand: "nearest_2"
+    required_count: 2
+    min_dwell_sec: 0.3
+
+  # Bước 3: Lắp terminal vào slider
+  - step_order: 3
+    step_name: "Lắp Terminal vào Slider"
+    logic: "multi_trigger"
+    required_zone: "middle_table"
+    active_hand: "nearest_2"
+    required_count: 2
+    min_dwell_sec: 2.0
+
+  # Bước 4: Đưa 2 slider vào khuôn
+  - step_order: 4
+    step_name: "Đưa 2 Slider vào khuôn"
+    logic: "multi_trigger"
+    required_zone: "mold"
+    active_hand: "nearest_2"
+    required_count: 2
+    min_dwell_sec: 0.3
+
+  # Bước 5: 2 tay đồng thời bấm 2 nút xanh trái phải → hoàn thành 1 chu kì
+  - step_order: 5
+    step_name: "2 tay đồng thời bấm 2 nút"
+    logic: "dual_task"
+    left_zone: "button_left"
+    right_zone: "button_right"
+    active_hand: "both"
+    min_dwell_sec: 0.1
+    max_button_delay_sec: 2.0
+    button_memory_sec: 3.0
+
+config:
+  violation_tolerance: 8
+  idle_timeout_frames: 120
+  max_cycle_time_sec: 75.0
+  transition_timeout_sec: 9999.0
+  min_step_dwell_sec: 0.3
+  restart_allowed_until_step: 2  # Cho phép reset tự động đến bước 2
+  downtime_threshold_sec: 300.0  # Robot chưa hoàn thành bước 1 sau 5 phút tính là dừng máy
