@@ -10,6 +10,11 @@ hub:
   frame_cache_ttl_sec: 10  # Max seconds before marking edge as offline
 
 products:
+  - id: "TFF4058"
+    name: "TFF4058"
+    sop_file: "projects/sop_monitoring/config/TFF4058.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
   - id: "TFF4040"
     name: "TFF4040"
     sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
@@ -66,6 +71,18 @@ models:
     iou_threshold: 0.45
 
 cameras:    
+  - id: "machine_02"
+    name: "Máy 2"
+    rtsp_url: ""  # Điền địa chỉ camera máy 2
+    sop_file: "projects/sop_monitoring/config/TFF4058.yaml"
+    engine_id: "TFF4058"
+    allowed_products:
+      - "TFF4058"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+    resolution: [640, 480]
+    fps_cap: 15
+    conf_threshold: 0.35
+
   - id: "machine_03"
     name: "Máy 3"
     illustration: "/static/illustration/may_3.png"

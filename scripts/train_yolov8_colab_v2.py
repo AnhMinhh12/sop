@@ -1,25 +1,23 @@
 """
-Train YOLOv11 trên Google Colab — Trạm Lắp Ráp 8 Ốc (laprap_8_oc)
-================================================================
-4 Classes chuẩn từ Roboflow (laprap_hanh.v1i.yolov11):
-  0: hand      (Bàn tay công nhân)
-  1: part_hand (Sản phẩm cầm trên tay thao tác)
-  2: part_tray (Sản phẩm nằm dưới khay 5 ngăn)
-  3: screw     (Ốc / chốt trắng đã cắm trên thân chi tiết)
+Train YOLOv11 trên Google Colab — Mã Sản Phẩm TFF4058
+=====================================================
+Classes từ Roboflow (TFF4058.v1i.yolov11):
+  0: hand      (Bàn tay thao tác)
+  1: product   (Sản phẩm chi tiết)
 
 Cải tiến thông minh:
   - Tự động nhận diện bài toán Segmentation (YOLO11-seg) hay Bounding Box (YOLO11-detect)
-  - Tự động tìm kiếm file zip `laprap_hanh.v1i.yolov11.zip` hoặc thư mục trên Google Drive / Colab
+  - Tự động tìm kiếm file zip `TFF4058.v1i.yolov11.zip` hoặc thư mục trên Google Drive / Colab
   - Cập nhật tự động path trong data.yaml tránh lỗi đường dẫn
-  - Tối ưu Augmentation cho chi tiết xoay chéo (degrees=15°) và phát hiện ốc nhỏ (close_mosaic)
-  - Tự động export ONNX chuẩn: `laprap.onnx` (để dùng trực tiếp trong shared/models/yolo/)
+  - Tối ưu Augmentation cho chi tiết sản phẩm và thao tác tay
+  - Tự động export ONNX chuẩn: `TFF4058.onnx` (để dùng trực tiếp trong shared/models/yolo/)
   - Verify lại model với dummy inference
 
 Cách dùng:
-  1. Upload file `laprap_hanh.v1i.yolov11.zip` lên Google Drive (MyDrive).
+  1. Upload file `TFF4058.v1i.yolov11.zip` lên Google Drive (MyDrive).
   2. Mở Google Colab → Runtime > Change runtime type > T4 GPU.
   3. Copy toàn bộ code file này → paste vào 1 cell trên Colab → Run (Shift + Enter).
-  4. Sau khi train xong, tải file `laprap.onnx` về chép vào `shared/models/yolo/`.
+  4. Sau khi train xong, tải file `TFF4058.onnx` về chép vào `shared/models/yolo/`.
 """
 
 import os
@@ -28,8 +26,8 @@ import subprocess
 from pathlib import Path
 
 # ==== CẤU HÌNH DATASET / MODEL ====
-DATASET_NAME = "laprap_hanh.v1i.yolov11"
-PRODUCT_CODE = "laprap"
+DATASET_NAME = "TFF4058.v1i.yolov11"
+PRODUCT_CODE = "TFF4058"
 DRIVE_DATASET_ZIP = f"/content/drive/MyDrive/{DATASET_NAME}.zip"
 DRIVE_DATASET_DIR = f"/content/{DATASET_NAME}"
 DATA_YAML = os.path.join(DRIVE_DATASET_DIR, "data.yaml")
@@ -128,8 +126,9 @@ else:
         return "".join(ch for ch in value.lower() if ch.isalnum())
 
     expected_name = normalized_name(DATASET_NAME)
-    # Ưu tiên tìm file có chứa 'laprap' hoặc tên dataset
-    zip_matches = [p for p in zip_candidates if "laprap" in normalized_name(p.stem) or expected_name in normalized_name(p.stem)]
+    # Ưu tiên tìm file có chứa PRODUCT_CODE hoặc tên dataset
+    code_normalized = normalized_name(PRODUCT_CODE)
+    zip_matches = [p for p in zip_candidates if code_normalized in normalized_name(p.stem) or expected_name in normalized_name(p.stem)]
     if zip_matches:
         found_zip = str(zip_matches[0])
         print(f"✅ Tự động tìm thấy file zip: {found_zip}")
@@ -149,7 +148,7 @@ else:
     # Nếu không có zip, tìm thư mục trên Drive
     drive_folder = f"/content/drive/MyDrive/{DATASET_NAME}"
     if not os.path.exists(drive_folder) and os.path.exists("/content/drive/MyDrive/"):
-        folder_matches = [p for p in Path("/content/drive/MyDrive/").rglob("*laprap*") if p.is_dir()]
+        folder_matches = [p for p in Path("/content/drive/MyDrive/").rglob(f"*{PRODUCT_CODE}*") if p.is_dir()]
         if folder_matches:
             drive_folder = str(folder_matches[0])
             print(f"✅ Tự động tìm thấy thư mục dataset trên Drive: {drive_folder}")
@@ -165,13 +164,13 @@ if not os.path.exists(DATA_YAML):
     search_paths = (
         list(Path(DRIVE_DATASET_DIR).rglob("data.yaml")) + 
         list(Path(DRIVE_DATASET_DIR).rglob("data.yml")) +
-        list(Path("/content/").glob("**/*laprap*/**/data.yaml")) +
-        list(Path("/content/").glob("**/*laprap*/**/data.yml"))
+        list(Path("/content/").glob(f"**/*{PRODUCT_CODE}*/**/data.yaml")) +
+        list(Path("/content/").glob(f"**/*{PRODUCT_CODE}*/**/data.yml"))
     )
     if not search_paths and os.path.exists("/content/drive/MyDrive/"):
         search_paths = (
-            list(Path("/content/drive/MyDrive/").glob("**/*laprap*/**/data.yaml")) +
-            list(Path("/content/drive/MyDrive/").glob("**/*laprap*/**/data.yml"))
+            list(Path("/content/drive/MyDrive/").glob(f"**/*{PRODUCT_CODE}*/**/data.yaml")) +
+            list(Path("/content/drive/MyDrive/").glob(f"**/*{PRODUCT_CODE}*/**/data.yml"))
         )
     if not search_paths:
         broad_paths = []
@@ -235,9 +234,9 @@ if _data and "names" in _data:
     elif isinstance(names_raw, list):
         class_names_map = {i: str(v) for i, v in enumerate(names_raw)}
     else:
-        class_names_map = {0: 'hand', 1: 'part_hand', 2: 'part_tray', 3: 'screw'}
+        class_names_map = {0: 'hand', 1: 'product'}
 else:
-    class_names_map = {0: 'hand', 1: 'part_hand', 2: 'part_tray', 3: 'screw'}
+    class_names_map = {0: 'hand', 1: 'product'}
 
 print(f"\n📋 Danh sách class ({len(class_names_map)} classes): {class_names_map}")
 
@@ -330,7 +329,7 @@ for cls_id in sorted(class_names_map.keys()):
 
 
 # =====================================================================
-# 5) TRAIN YOLOv11 TỐI ƯU CHO LẮP RÁP 8 ỐC
+# 5) TRAIN YOLOv11 TỐI ƯU CHO {PRODUCT_CODE}
 # =====================================================================
 print("\n" + "=" * 60)
 print(f"5) TRAIN - {EPOCHS} epochs, batch={BATCH_SIZE}, imgsz={IMG_SIZE}")
@@ -358,21 +357,21 @@ model.train(
     optimizer="auto",
     seed=42,
     augment=True,
-    # Augmentation tối ưu cho lắp ráp
+    # Augmentation tối ưu
     hsv_h=0.015,     # Tăng biến thiên màu nhẹ
-    hsv_s=0.7,       # Tăng bão hòa màu để phân biệt ốc trắng vs nhựa đen
-    hsv_v=0.4,       # Biến thiên độ sáng (bóng đèn trần chiếu)
+    hsv_s=0.7,       # Tăng bão hòa màu
+    hsv_v=0.4,       # Biến thiên độ sáng (bóng đèn xưởng chiếu)
     translate=0.1,   # Dịch chuyển nhẹ
-    scale=0.5,       # Đổi tỉ lệ xa gần khi công nhân nhấc chi tiết lên
+    scale=0.5,       # Đổi tỉ lệ xa gần
     fliplr=0.5,      # Lật ngang
     flipud=0.0,      # Giữ nguyên hướng nhìn từ trên xuống bàn thao tác
-    degrees=15.0,    # Xoay ±15° vì chi tiết được xoay nghiêng/dọc khi lắp
+    degrees=15.0,    # Xoay ±15°
     perspective=0.0005,
     # Augmentation nâng cao
     mosaic=1.0,         # Ghép 4 ảnh tăng context
     mixup=0.1,          # Trộn ảnh
     copy_paste=0.2 if is_segmentation else 0.0,
-    close_mosaic=15,    # Tắt mosaic ở 15 epoch cuối để học chính xác chi tiết viền & ốc nhỏ
+    close_mosaic=15,    # Tắt mosaic ở 15 epoch cuối để học chính xác viền vật thể
     cos_lr=True,        # Giảm learning rate theo cosine
     amp=True,           # Tối ưu bộ nhớ GPU T4
 )
@@ -430,19 +429,15 @@ model.export(
 
 best_onnx_source = best_weights.replace(".pt", ".onnx")
 onnx_path = os.path.join(EXPORT_DIR, f"{PRODUCT_CODE}.onnx")
-onnx_path_alt = os.path.join(EXPORT_DIR, "laprap_8_oc.onnx")
 
 if os.path.exists(best_onnx_source):
     shutil.copy2(best_onnx_source, onnx_path)
-    shutil.copy2(best_onnx_source, onnx_path_alt)
     print(f"  ✅ Copy thành công: {onnx_path}")
-    print(f"  ✅ Copy backup tên dài: {onnx_path_alt}")
 else:
     runs_dir = Path("/content/runs")
     found = False
     for f in runs_dir.rglob("*.onnx"):
         shutil.copy2(f, onnx_path)
-        shutil.copy2(f, onnx_path_alt)
         print(f"  ✅ Copy thành công từ fallback: {f} → {onnx_path}")
         found = True
         break
@@ -493,11 +488,8 @@ for f in ["best.pt", "last.pt"]:
 # Copy model ONNX
 if os.path.exists(onnx_path):
     dst_onnx = os.path.join(SAFE_DIR, f"{PRODUCT_CODE}.onnx")
-    dst_onnx_alt = os.path.join(SAFE_DIR, "laprap_8_oc.onnx")
     shutil.copy2(onnx_path, dst_onnx)
-    shutil.copy2(onnx_path, dst_onnx_alt)
     print(f"  Backup ONNX model → {dst_onnx}")
-    print(f"  Backup ONNX model → {dst_onnx_alt}")
 
 print(f"\n🛡 Thư mục backup an toàn tại: {SAFE_DIR}")
 
@@ -523,6 +515,6 @@ print(f"""
 📋 CÁC BƯỚC ĐƯA VÀO DỰ ÁN AI_MONITORING_HUB:
    1. Mở Google Drive, vào thư mục: yolo11_safe_backup/
    2. Tải file '{PRODUCT_CODE}.onnx' về máy tính.
-   3. Copy file vào thư mục: shared/models/yolo/{PRODUCT_CODE}.onnx
-   4. Khởi chạy giám sát trạm Máy 8!
+   3. Copy file vào thư mục dự án: shared/models/yolo/{PRODUCT_CODE}.onnx
+   4. Cấu hình sản phẩm '{PRODUCT_CODE}' trong file config/config.yaml.
 """)

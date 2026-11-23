@@ -1,0 +1,37 @@
+station_id: "machine_02"
+station_name: "Máy 2 - TFF4058"
+
+# ROI mẫu, cần vẽ lại theo camera máy 2 (tọa độ chuẩn hóa 0..1).
+zones:
+  mold: [[0.4, 0.3], [0.8, 0.3], [0.8, 0.8], [0.4, 0.8]]
+  mini_mold: [[0.5, 0.4], [0.7, 0.4], [0.7, 0.7], [0.5, 0.7]]
+  button_left: [[0.1, 0.75], [0.2, 0.75], [0.2, 0.9], [0.1, 0.9]]
+  button_right: [[0.8, 0.75], [0.9, 0.75], [0.9, 0.9], [0.8, 0.9]]
+
+steps:
+  - step_order: 1
+    step_name: "Lấy sản phẩm ra khỏi khuôn"
+    logic: "zone_trigger"
+    active_hand: "any"
+    required_zone: "mold"
+    min_dwell_sec: 0.3
+  - step_order: 2
+    step_name: "Lắp 4 linh kiện vào khuôn mini"
+    logic: "multi_trigger"
+    required_zone: "mini_mold"
+    required_count: 4
+    min_dwell_sec: 0.2
+  - step_order: 3
+    step_name: "Hai tay đồng thời bấm hai nút"
+    logic: "dual_task"
+    left_zone: "button_left"
+    right_zone: "button_right"
+    min_dwell_sec: 0.2
+
+config:
+  w: 640
+  h: 480
+  violation_tolerance: 8
+  transition_timeout_sec: 35.0
+  max_cycle_time_sec: 35.0
+  restart_allowed_until_step: 0
