@@ -19,7 +19,36 @@ class EngineLoader:
         File phải được đặt trong core/engines/<product_id>_engine.py
         Class bên trong phải được đặt tên là 'ProductEngine'
         """
-        module_path = f"projects.sop_monitoring.core.engines.{product_id}_engine"
+        # Nếu có alias mapping hoặc ký tự đặc biệt, map về engine gốc tương ứng
+        alias_map = {
+            "TNA2269-F/VI-6M": "TNA2269",
+            "TNK2154-D/VI-6M": "TNA2269",
+            "TKS1176-C/VI": "TFF4040",
+            "HF9C529": "TFF4040",
+            "TFR1612-B/VI": "TFF4040",
+            "TFF4057-D/VI": "TFF4040",
+            "TFF4058-D/VI": "TFF4040",
+            "TFF4040-G/VI": "TFF4040",
+            "MW34590035-GPS": "TFF4040",
+            "TFF4040-G/VI-K": "TFF4040",
+            "MW34590049-GPS": "TFF4040",
+            "MW34590050": "TFF4040",
+            "JKNK1019-C/VI": "TFF4040",
+            "JKNK1020-B/VI": "TFF4040",
+            "QC9-0314-000": "TFF4040",
+            "TFF4040-H/VI": "TFF4040",
+            "1A006715-V0122": "1A007302-V0022",
+            "479132-V0122": "1A007302-V0022",
+            "27K-H2110-0002=1": "K1B-H2110-0000=1JK",
+            "K1A-H2110-0000=1JK": "K1B-H2110-0000=1JK",
+            "K0R-H2110-0000=1JK": "KOR-H2110",
+            "TNK2178-B/VI": "KOR-H2110",
+            "35K-H2110-0001=1": "KOR-H2110",
+            "H131-TBT-H612": "KOR-H2110",
+            "626288": "626287",
+        }
+        target_product_id = alias_map.get(product_id, product_id)
+        module_path = f"projects.sop_monitoring.core.engines.{target_product_id}_engine"
         
         try:
             # Import động module

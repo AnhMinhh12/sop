@@ -55,6 +55,134 @@ products:
     sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
     yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
 
+  # --- Các mã Máy 2 ---
+  - id: "TNA2269-F/VI-6M"
+    name: "TNA2269-F/VI-6M"
+    sop_file: "projects/sop_monitoring/config/TNA2269.yaml"
+    yolo_model: "shared/models/yolo/TNA2269.onnx"
+
+  - id: "TKS1176-C/VI"
+    name: "TKS1176-C/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "HF9C529"
+    name: "HF9C529"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "1A006715-V0122"
+    name: "1A006715-V0122"
+    sop_file: "projects/sop_monitoring/config/1A007302-V0022.yaml"
+    yolo_model: "shared/models/yolo/1A007302-V0022.onnx"
+
+  - id: "TFR1612-B/VI"
+    name: "TFR1612-B/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "479132-V0122"
+    name: "479132-V0122"
+    sop_file: "projects/sop_monitoring/config/1A007302-V0022.yaml"
+    yolo_model: "shared/models/yolo/1A007302-V0022.onnx"
+
+  - id: "TFF4057-D/VI"
+    name: "TFF4057-D/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "TFF4058-D/VI"
+    name: "TFF4058-D/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  # --- Các mã Máy 3 ---
+  - id: "TFF4040-G/VI"
+    name: "TFF4040-G/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "MW34590035-GPS"
+    name: "MW34590035-GPS"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "TFF4040-G/VI-K"
+    name: "TFF4040-G/VI-K"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "MW34590049-GPS"
+    name: "MW34590049-GPS"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "MW34590050"
+    name: "MW34590050"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  # --- Các mã Máy 4, 5, 6, 9 ---
+  - id: "27K-H2110-0002=1"
+    name: "27K-H2110-0002=1"
+    sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
+    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
+
+  - id: "TNK2178-B/VI"
+    name: "TNK2178-B/VI"
+    sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
+    yolo_model: "shared/models/yolo/KOR-H2110.onnx"
+
+  - id: "JKNK1019-C/VI"
+    name: "JKNK1019-C/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "K1A-H2110-0000=1JK"
+    name: "K1A-H2110-0000=1JK"
+    sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
+    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
+
+  - id: "K0R-H2110-0000=1JK"
+    name: "K0R-H2110-0000=1JK"
+    sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
+    yolo_model: "shared/models/yolo/KOR-H2110.onnx"
+
+  - id: "JKNK1020-B/VI"
+    name: "JKNK1020-B/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "626288"
+    name: "626288"
+    sop_file: "projects/sop_monitoring/config/626287.yaml"
+    yolo_model: "shared/models/yolo/626287.onnx"
+
+  - id: "QC9-0314-000"
+    name: "QC9-0314-000"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "35K-H2110-0001=1"
+    name: "35K-H2110-0001=1"
+    sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
+    yolo_model: "shared/models/yolo/KOR-H2110.onnx"
+
+  - id: "TNK2154-D/VI-6M"
+    name: "TNK2154-D/VI-6M"
+    sop_file: "projects/sop_monitoring/config/TNA2269.yaml"
+    yolo_model: "shared/models/yolo/TNA2269.onnx"
+
+  - id: "TFF4040-H/VI"
+    name: "TFF4040-H/VI"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
+  - id: "H131-TBT-H612"
+    name: "H131-TBT-H612"
+    sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
+    yolo_model: "shared/models/yolo/KOR-H2110.onnx"
+
 
 inference:
   device: "cpu"
@@ -95,18 +223,25 @@ cameras:
     fps_cap: 15
     conf_threshold: 0.35
 
-  - id: "machine_04"
-    name: "Máy 4"
-    illustration: "/static/illustration/may_4.jpg"
-    rtsp_url: "D:/htmp/sop/data/recordings/K1B-H2110-0000=1JK_2.mp4"
-    sop_file: "projects/sop_monitoring/config/K1B-H2110-0000=1JK.yaml"
-    engine_id: "K1B-H2110-0000=1JK"
+  - id: "machine_03"
+    name: "Máy 3"
+    illustration: "/static/illustration/may_3.png"
+    rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.20:554/Streaming/Channels/102"
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    engine_id: "TFF4040"
     allowed_products:
-      - "639957"
-      - "1A007302-V0022"
-      - "K1B-H2110-0000=1JK"
-    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
-    resolution: [1280, 720]
+      - "TNA2269-F/VI-6M"
+      - "TFF4040-G/VI"
+      - "MW34590035-GPS"
+      - "TFF4040-G/VI-K"
+      - "MW34590049-GPS"
+      - "479132-V0122"
+      - "1A006715-V0122"
+      - "MW34590050"
+      - "TFR1612-B/VI"
+      - "TFF4040"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+    resolution: [640, 480]
     fps_cap: 15
     conf_threshold: 0.35
 
@@ -114,26 +249,41 @@ cameras:
     name: "Máy 4"
     illustration: "/static/illustration/may_4.jpg"
     rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.210:554/Streaming/Channels/102"
-    #rtsp_url: "D:/htmp/sop/data/recordings/1A007302-V0022.mp4"
     sop_file: "projects/sop_monitoring/config/1A007302-V0022.yaml"
     engine_id: "1A007302-V0022"
     allowed_products:
-      - "639957"
       - "1A007302-V0022"
+      - "1A006715-V0122"
+      - "27K-H2110-0002=1"
+      - "TNK2178-B/VI"
+      - "479132-V0122"
+      - "JKNK1019-C/VI"
+      - "K1A-H2110-0000=1JK"
+      - "K0R-H2110-0000=1JK"
+      - "JKNK1020-B/VI"
       - "K1B-H2110-0000=1JK"
+      - "639957"
     yolo_model: "shared/models/yolo/1A007302-V0022.onnx"
-    resolution: [1280, 720]
+    resolution: [640, 360]
     fps_cap: 15
-    conf_threshold: 0.35
+    conf_threshold: 0.18
 
   - id: "machine_05"
     name: "Máy 5"
     illustration: "/static/illustration/may_5.png"
     rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.22:554/Streaming/Channels/102"
-    sop_file: ""
-    engine_id: ""
-    allowed_products: []
-    yolo_model: ""
+    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
+    engine_id: "TFF4040"
+    allowed_products:
+      - "1A007302-V0022"
+      - "1A006715-V0122"
+      - "K0R-H2110-0000=1JK"
+      - "K1A-H2110-0000=1JK"
+      - "K1B-H2110-0000=1JK"
+      - "TNK2178-B/VI"
+      - "JKNK1019-C/VI"
+      - "JKNK1020-B/VI"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
     resolution: [640, 480]
     fps_cap: 15
     conf_threshold: 0.35
@@ -145,23 +295,16 @@ cameras:
     sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
     engine_id: "TFF4040"
     allowed_products:
-      - "639957"
-      - "1A007302-V0022"
-      - "K1B-H2110-0000=1JK"
-    yolo_model: "shared/models/yolo/K1B-H2110-0000=1JK.onnx"
-    resolution: [1280, 720]
-    fps_cap: 15
-    conf_threshold: 0.35
-
-  - id: "machine_06"
-    name: "Máy 6"
-    illustration: "/static/illustration/may_6.png"
-    rtsp_url: "rtsp://admin:Htmp%402019@10.0.7.211:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
-    engine_id: "TFF4040"
-    allowed_products:
-      - "TFF4040"
-      - "TNA2269"
+      - "K1A-H2110-0000=1JK"
+      - "626287"
+      - "626288"
+      - "QC9-0314-000"
+      - "K0R-H2110-0000=1JK"
+      - "35K-H2110-0001=1"
+      - "TNK2154-D/VI-6M"
+      - "TNA2269-F/VI-6M"
+      - "TNK2178-B/VI"
+      - "TFF4040-H/VI"
     yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
     resolution: [640, 480]
     fps_cap: 15
@@ -188,7 +331,10 @@ cameras:
     sop_file: "projects/sop_monitoring/config/KOR-H2110.yaml"
     engine_id: "KOR-H2110"
     allowed_products:
-      - "KOR-H2110"
+      - "H131-TBT-H612"
+      - "TNK2178-B/VI"
+      - "K0R-H2110-0000=1JK"
+      - "35K-H2110-0001=1"
     yolo_model: "shared/models/yolo/KOR-H2110.onnx"
     resolution: [640, 480]
     fps_cap: 15
@@ -207,6 +353,7 @@ cameras:
     fps_cap: 15
     conf_threshold: 0.35
     is_external: false
+
 
 alerts:
   audio:
