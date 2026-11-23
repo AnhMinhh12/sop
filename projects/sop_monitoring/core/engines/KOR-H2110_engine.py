@@ -18,6 +18,16 @@ class ProductEngine(BaseKOREngine):
         self.product_id = "KOR-H2110"
         self._product_seen_in_mold = False
         self._hand_seen_after_product = False
+        self.turntable_counter.product_id = "KOR-H2110"
+        try:
+            import time
+            from shared.db.queries import EventQueries
+            today_str = time.strftime('%Y-%m-%d')
+            db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id, product_id=self.product_id)
+            self.total_products = int(db_summary.get("total_products", 0))
+            self.turntable_counter.total_products = self.total_products
+        except Exception:
+            pass
 
     def reset(self, now: float = None) -> None:
         """Reset the inherited FSM and the product-removal preconditions."""

@@ -66,6 +66,13 @@ scratch/
 push_to_nam.bat
 push_to_nam.ps1
 
+# Tests
+tests/
+test_*.py
+*_test.py
+
+# Configuration
+config/config.yaml
 
 # Environments
 .env.*

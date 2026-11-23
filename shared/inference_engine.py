@@ -58,6 +58,12 @@ class InferenceEngine:
             return
 
         self.model_path = os.path.abspath(model_path)
+        if not os.path.exists(self.model_path):
+            alt_path = self.model_path.replace("=", "-") if "=" in self.model_path else self.model_path.replace("-", "=")
+            if os.path.exists(alt_path):
+                logger.warning(f"InferenceEngine: {self.model_path} not found, fallback to {alt_path}")
+                self.model_path = alt_path
+
         self.num_threads = num_threads
         self.input_size = input_size
         self._infer_lock = threading.Lock()
@@ -69,9 +75,9 @@ class InferenceEngine:
         sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
         try:
-            logger.info(f"InferenceEngine: Loading model from {model_path}...")
+            logger.info(f"InferenceEngine: Loading model from {self.model_path}...")
             self.session = ort.InferenceSession(
-                model_path, sess_options, providers=['CPUExecutionProvider']
+                self.model_path, sess_options, providers=['CPUExecutionProvider']
             )
             # Lấy tên input và kích thước từ model
             input_info = self.session.get_inputs()[0]

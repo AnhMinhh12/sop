@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 from typing import Dict, List, Any, Optional
 from projects.sop_monitoring.core.engines.base_engine import BaseEngine
+from projects.sop_monitoring.core.turntable_counter import TurntableCounter
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,13 @@ class ProductEngine(BaseEngine):
         self.reset_dwell_start = 0.0
         self.cycle_count = 0
         self.total_products = 0
+        self.both_buttons_pressed = False
+        self.button_pressed = False
+        self.turntable_counter = TurntableCounter(
+            station_id=self.station_id,
+            product_id=self.product_id,
+            require_product_popup=False
+        )
         self.s1_withdrawn = True
         self.start_zone_entry_time = 0.0
         self.cycle_start_time = 0.0
@@ -78,12 +86,31 @@ class ProductEngine(BaseEngine):
             today_str = time.strftime('%Y-%m-%d')
             db_summary = EventQueries.get_daily_summary(today_str, camera_id=self.station_id, product_id=self.product_id)
             self.total_products = int(db_summary.get("total_products", 0))
+            self.turntable_counter.total_products = self.total_products
             logger.info(f"ProductEngine [{self.product_id}]: Loaded today total_products = {self.total_products}")
         except Exception as e:
             logger.warning(f"ProductEngine [{self.product_id}]: Could not load history from DB: {e}")
 
         logger.info(f"ProductEngine [639957]: Initialized for station {self.station_id}")
         self.log_debug("--- NEW ENGINE INITIALIZED (639957) ---", self.product_id)
+
+    def update_turntable_motion(self, frame: np.ndarray, curr_time: float, products_data: Optional[List[Dict]] = None) -> None:
+        """Được FrameProcessor gọi mỗi frame để theo dõi chuyển động MOG2 trên mâm xoay."""
+        turntable_poly = self.zones.get("mold") or self.zones.get("work_area")
+        if not turntable_poly:
+            return
+
+        hand_in_mold = any(self._is_in_zone(side, "mold") for side in ["left", "right"])
+        btn_triggered = getattr(self, "both_buttons_pressed", False) or getattr(self, "button_pressed", False)
+
+        self.turntable_counter.update(
+            frame=frame,
+            curr_time=curr_time,
+            turntable_poly_normalized=turntable_poly,
+            is_button_triggered=btn_triggered,
+            is_hand_in_mold=hand_in_mold,
+            products_data=products_data if products_data is not None else getattr(self, "last_products", [])
+        )
 
     def update(self, hands_data: List[Dict], products_data: List[Dict] = None,
                robot_data: List[Dict] = None) -> Dict[str, Any]:
@@ -303,6 +330,8 @@ class ProductEngine(BaseEngine):
         self.s1_withdrawn = True
         self.start_zone_entry_time = 0.0
         self.cycle_start_time = 0.0
+        self.both_buttons_pressed = False
+        self.button_pressed = False
         self.log_debug("ENGINE RESET", self.product_id)
 
     def get_status(self) -> Dict[str, Any]:
@@ -331,7 +360,6 @@ class ProductEngine(BaseEngine):
         self._hit_registered = {}
         if self.current_step_idx >= len(self.sop_steps):
             self._completed_at = now
-            self.total_products += 1
 
     def _get_status_result(self, active_zones: Dict, status: str, violation_type: str = None) -> Dict:
         step_list = [s["step_name"] for s in self.sop_steps]
@@ -350,6 +378,9 @@ class ProductEngine(BaseEngine):
         else:
             cycle_time_left = max(0.0, max_cycle - (self.last_update_time - self.cycle_start_time))
 
+        turntable_info = self.turntable_counter.get_status()
+        self.total_products = turntable_info["total_products"]
+
         res = {
             "sop_status": status,
             "status_msg": self.status_msg,
@@ -365,8 +396,16 @@ class ProductEngine(BaseEngine):
             "hands_info": active_zones,
             "step_list": step_list,
             "cycle_time_left": cycle_time_left,
-            "max_cycle_time": max_cycle
+            "max_cycle_time": max_cycle,
+            "turntable_state": turntable_info["turntable_state"],
+            "is_turntable_moving": turntable_info["is_turntable_moving"],
+            "cycle_rotations": turntable_info["cycle_rotations"]
         }
+
+        # Nếu có sự kiện mâm xoay vừa đếm sản phẩm mới -> nhả ra cho processor xử lý
+        prod_ev = self.turntable_counter.pop_pending_product_event()
+        if prod_ev:
+            res["new_product_event"] = prod_ev
 
         if self.is_failed:
             if violation_type: self.violation_type = violation_type
@@ -416,11 +455,17 @@ class ProductEngine(BaseEngine):
                 return any(self._is_in_zone(side, target, centroid_only=centroid_only) for side in ["left", "right"])
                 
             if mode == "both":
-                return self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
+                matched = self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
             elif mode == "any":
-                return self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
+                matched = self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
             else:
-                return self._zone_triggered[target].get(mode, False)
+                matched = self._zone_triggered[target].get(mode, False)
+
+            if matched and target in ["button_right", "button_left"]:
+                self.button_pressed = True
+                self.turntable_counter.trigger_button_pressed(now)
+
+            return matched
 
         elif logic == "multi_trigger":
             target = step.get("required_zone")
@@ -499,7 +544,11 @@ class ProductEngine(BaseEngine):
 
             normal_match = self.last_trigger_states.get("dual_left_in_l", False) and self.last_trigger_states.get("dual_right_in_r", False)
             swapped_match = self.last_trigger_states.get("dual_right_in_l", False) and self.last_trigger_states.get("dual_left_in_r", False)
-            return normal_match or swapped_match
+            if normal_match or swapped_match:
+                self.both_buttons_pressed = True
+                self.turntable_counter.trigger_button_pressed(now)
+                return True
+            return False
 
         return False
 

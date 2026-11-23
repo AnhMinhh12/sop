@@ -921,8 +921,43 @@ class ProductEngine(BaseEngine):
         if l_pos and r_pos: return np.sqrt((l_pos[0]-r_pos[0])**2 + (l_pos[1]-r_pos[1])**2)
         return -1.0
 
+    def count_products_in_mold(self, products_data: Optional[List[Dict]], w: int, h: int) -> int:
+        mold_pts = self.zones.get("mold")
+        if not products_data or not mold_pts or len(mold_pts) < 3:
+            return 0
+        poly_np = np.array(mold_pts, dtype=np.float32)
+        count = 0
+        for p in products_data:
+            cls_name = str(p.get("class", "")).lower().strip()
+            if cls_name not in ["product", "sp"]:
+                continue
+            centroid = p.get("centroid")
+            if centroid:
+                cx, cy = float(centroid[0]), float(centroid[1])
+                if cx > 1.0 or cy > 1.0: cx /= w; cy /= h
+            elif "bbox" in p:
+                bx = p["bbox"]
+                cx = (bx[0] + bx[2]) / 2.0 / w if bx[2] > 1.0 else (bx[0] + bx[2]) / 2.0
+                cy = (bx[1] + bx[3]) / 2.0 / h if bx[3] > 1.0 else (bx[1] + bx[3]) / 2.0
+            else:
+                continue
+
+            if cv2.pointPolygonTest(poly_np, (cx, cy), False) >= 0:
+                count += 1
+                continue
+            if "bbox" in p:
+                bx = p["bbox"]
+                bx1 = bx[0] / w if bx[0] > 1.0 else bx[0]
+                by1 = bx[1] / h if bx[1] > 1.0 else bx[1]
+                bx2 = bx[2] / w if bx[2] > 1.0 else bx[2]
+                by2 = bx[3] / h if bx[3] > 1.0 else bx[3]
+                corners = [(bx1, by1), (bx2, by1), (bx1, by2), (bx2, by2)]
+                if any(cv2.pointPolygonTest(poly_np, (px, py), False) >= 0 for px, py in corners):
+                    count += 1
+        return count
+
     # --- BỘ ĐẾM SẢN LƯỢNG MÂM XOAY 180° CHỐNG QUỆT NHẦM (DOCX: MOG2 + FSM) ---
-    def update_turntable_motion(self, frame: np.ndarray, curr_time: float) -> None:
+    def update_turntable_motion(self, frame: np.ndarray, curr_time: float, products_data: Optional[List[Dict]] = None) -> None:
         """
         Đo biến thiên chuyển động MOG2 trên vùng mâm xoay và thực hiện FSM xác thực 2 bước:
         1. Ấn nút xanh button_right (Điều kiện cần - Trigger)
@@ -1033,18 +1068,12 @@ class ProductEngine(BaseEngine):
                         # 2. Số khung hình chuyển động >= 6 frames (phù hợp với tốc độ live stream ~8-15 FPS)
                         # 3. Đỉnh chuyển động (Peak Motion) >= 4000 (loại trừ thao tác đặt phôi/thò tay chỉ < 3000)
                         if self.turntable_spin_frames >= 6 and (0.7 <= actual_spin_dur <= 4.5) and (self.turntable_peak_motion >= min_peak_thresh) and not is_occupying_mold:
-                            self.total_products += 2
-                            self.turntable_last_count_time = curr_time
-                            self.turntable_state = 'COOLDOWN_LOCK'
-                            self.turntable_spin_frames = 0
-                            self.turntable_spin_gap_frames = 0
-                            self._pending_product_event = {
-                                "added_products": 2,
-                                "robot_pickups": getattr(self, "robot_pickups", 0),
-                                "total_products": self.total_products
-                            }
+                            self.turntable_state = 'WAIT_MOLD_PRODUCTS'
+                            self.turntable_spin_finish_time = curr_time
+                            self.turntable_actual_spin_dur = actual_spin_dur
+                            self.turntable_max_prods = 0
                             self.log_debug(
-                                f"[TURNTABLE COUNT] Xac thuc mam xoay hoan thanh ({actual_spin_dur:.1f}s, frames={self.turntable_spin_frames}, peak={self.turntable_peak_motion}): +2 SP | Tong: {self.total_products} SP",
+                                f"[TURNTABLE] Mam xoay 180 dung thanh cong ({actual_spin_dur:.1f}s). Khuon xoay ra ngoai, dang nhan dien san pham...",
                                 self.product_id
                             )
                         else:
@@ -1052,6 +1081,36 @@ class ProductEngine(BaseEngine):
                             self.turntable_state = 'IDLE'
                             self.turntable_spin_frames = 0
                             self.turntable_spin_gap_frames = 0
+
+            elif self.turntable_state == 'WAIT_MOLD_PRODUCTS':
+                mold_elapsed = curr_time - getattr(self, "turntable_spin_finish_time", curr_time)
+                cur_count = self.count_products_in_mold(products_data if products_data is not None else self.last_products, w, h)
+                self.turntable_max_prods = max(getattr(self, "turntable_max_prods", 0), cur_count)
+
+                if (self.turntable_max_prods > 0 and mold_elapsed >= 0.4) or (mold_elapsed >= 1.2):
+                    final_count = self.turntable_max_prods
+                    self.turntable_last_count_time = curr_time
+                    self.turntable_state = 'COOLDOWN_LOCK'
+                    self.turntable_spin_frames = 0
+                    self.turntable_spin_gap_frames = 0
+
+                    if final_count > 0:
+                        self.total_products += final_count
+                        self._pending_product_event = {
+                            "added_products": final_count,
+                            "robot_pickups": getattr(self, "robot_pickups", 0),
+                            "total_products": self.total_products
+                        }
+                        self.log_debug(
+                            f"[TURNTABLE COUNT] Nhan dien duoc {final_count} SP trong khuon -> +{final_count} SP | Tong: {self.total_products} SP",
+                            self.product_id
+                        )
+                    else:
+                        self._pending_product_event = None
+                        self.log_debug(
+                            f"[TURNTABLE COUNT] Khuon xoay ra ngoai KHONG co SP (khuon trong) -> +0 SP | Tong: {self.total_products} SP",
+                            self.product_id
+                        )
 
             elif self.turntable_state == 'ERROR_SPIN_ANOMALY':
                 # Chờ đến khi mâm dừng hẳn

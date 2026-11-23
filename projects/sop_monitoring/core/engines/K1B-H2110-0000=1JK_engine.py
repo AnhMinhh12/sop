@@ -75,12 +75,14 @@ class ProductEngine(BaseEngine):
         
         self.both_buttons_pressed = False
 
-        # Khởi tạo bộ đếm mâm xoay TurntableCounter: mỗi chu kỳ xoay ra đếm +2 sản phẩm (giống TFF4040)
+        # Khởi tạo bộ đếm mâm xoay TurntableCounter: mỗi chu kỳ mâm xoay 180° hoàn thành đếm +1 sản phẩm
+        products_per_cycle = self.config.get("products_per_cycle", 1)
+        spins_per_product = self.config.get("spins_per_product", 1)
         self.turntable_counter = TurntableCounter(
             station_id=self.station_id,
             product_id=self.product_id,
-            products_per_cycle=2,
-            spins_per_product=2,
+            products_per_cycle=products_per_cycle,
+            spins_per_product=spins_per_product,
             require_product_popup=False,
             debounce_sec=3.5,
             wait_spin_timeout_sec=10.0,
@@ -98,6 +100,7 @@ class ProductEngine(BaseEngine):
         self.s2_tool_picked = False
         self.s2_tool_tapped = False
         self.s2_tool_returned_frames = 0
+        self.s2_tap_detected_frames = 0
 
         # Tải số lượng sản phẩm từ DB nếu có
         try:
@@ -112,7 +115,7 @@ class ProductEngine(BaseEngine):
         logger.info(f"ProductEngine [{self.product_id}]: Initialized successfully for station {self.station_id}")
         self.log_debug(f"--- NEW ENGINE INITIALIZED ({self.product_id}) ---", self.product_id)
 
-    def update_turntable_motion(self, frame: np.ndarray, curr_time: float) -> None:
+    def update_turntable_motion(self, frame: np.ndarray, curr_time: float, products_data: Optional[List[Dict]] = None) -> None:
         """Được FrameProcessor gọi mỗi frame để theo dõi chuyển động MOG2 trên mâm xoay."""
         turntable_poly = self.zones.get("mold") or self.zones.get("work_area")
         if not turntable_poly:
@@ -121,14 +124,15 @@ class ProductEngine(BaseEngine):
         popup_poly = self.zones.get("product_popup")
         hand_in_mold = any(self._is_in_zone(side, "mold") for side in ["left", "right"])
 
-        # Cập nhật bộ đếm mâm xoay
+        # Cập nhật bộ đếm mâm xoay (kèm danh sách sản phẩm nhận diện trong khuôn)
         self.turntable_counter.update(
             frame=frame,
             curr_time=curr_time,
             turntable_poly_normalized=turntable_poly,
             popup_poly_normalized=popup_poly,
             is_button_triggered=self.both_buttons_pressed,
-            is_hand_in_mold=hand_in_mold
+            is_hand_in_mold=hand_in_mold,
+            products_data=products_data if products_data is not None else getattr(self, "last_products", [])
         )
 
         # Cảnh báo an toàn nếu tay nằm trong khuôn khi mâm đang xoay sau khi ấn nút
@@ -305,15 +309,25 @@ class ProductEngine(BaseEngine):
 
             if is_in_current_area:
                 if self.current_step_idx == 1:
-                    req_count = current_step.get("required_count", 2)
-                    self.status_msg = f"Đang lắp linh kiện: {self.hit_count}/{req_count}"
+                    if not self.s2_tool_tapped:
+                        if self.s2_tool_picked or self.s2_installed_count >= 1:
+                            self.status_msg = "Cần cầm tap_tool gõ vào khuôn"
+                        else:
+                            self.status_msg = "Đang lắp linh kiện vào khuôn"
+                    else:
+                        self.status_msg = "Đã gõ khuôn, chờ để lại tap_tool về bàn"
                 else:
                     self.status_msg = f"Đang thực hiện: {current_step['step_name']}"
                 return self._get_status_result(active_zones, "processing")
             else:
                 if self.current_step_idx == 1:
-                    req_count = current_step.get("required_count", 2)
-                    self.status_msg = f"Đang lắp linh kiện: {self.hit_count}/{req_count}"
+                    if not self.s2_tool_tapped:
+                        if self.s2_tool_picked or self.s2_installed_count >= 1:
+                            self.status_msg = "Chờ cầm tap_tool gõ vào khuôn"
+                        else:
+                            self.status_msg = "Chờ lắp linh kiện vào khuôn"
+                    else:
+                        self.status_msg = "Đã gõ khuôn, chờ để lại tap_tool về bàn"
                 else:
                     self.status_msg = f"Đang chờ: {current_step['step_name']}"
 
@@ -373,6 +387,7 @@ class ProductEngine(BaseEngine):
         self.s2_tool_picked = False
         self.s2_tool_tapped = False
         self.s2_tool_returned_frames = 0
+        self.s2_tap_detected_frames = 0
         self.log_debug("ENGINE RESET", self.product_id)
 
     def get_status(self) -> Dict[str, Any]:
@@ -407,6 +422,7 @@ class ProductEngine(BaseEngine):
         self.s2_tool_picked = False
         self.s2_tool_tapped = False
         self.s2_tool_returned_frames = 0
+        self.s2_tap_detected_frames = 0
         
         if self.current_step_idx >= len(self.sop_steps):
             self._completed_at = now
@@ -576,36 +592,47 @@ class ProductEngine(BaseEngine):
                     else:
                         tap_tools_on_table.append(p)
 
-            # Pha A: Nhấc tap_tool lên (cầm công cụ)
-            # Dấu hiệu: tap_tool biến mất khỏi bàn (bị tay cầm che) HOẶC tap_tool xuất hiện trong khuôn
-            if not self.s2_tool_picked:
-                if tap_tool_in_mold:
+            # Pha A & B: Cầm tap_tool và gõ vào khuôn
+            # Ràng buộc nghiêm ngặt: Phải có thao tác cầm tap_tool gõ lên khuôn!
+            if tap_tool_in_mold:
+                # Phát hiện trực tiếp tap_tool nằm trong khuôn
+                self.s2_tool_picked = True
+                self.s2_tool_tapped = True
+                self.s2_tap_detected_frames += 1
+            elif not self.s2_tool_picked:
+                # Chỉ nhận diện đã nhấc tap_tool khi tap_tool không còn trên bàn
+                # VÀ công nhân đã lắp linh kiện xong hoặc tay đã rút khỏi khuôn trước đó
+                if len(tap_tools_on_table) == 0 and self.s2_installed_count >= 1 and hands_in_mold == 0:
                     self.s2_tool_picked = True
-                elif len(tap_tools_on_table) == 0 and hands_in_mold > 0:
-                    self.s2_tool_picked = True
-
-            # Pha B: Gõ tap_tool vào khuôn (khi đã nhấc tap_tool và tay/công cụ vào khuôn)
-            if self.s2_tool_picked and not self.s2_tool_tapped:
-                if tap_tool_in_mold:
-                    self.s2_tool_tapped = True
-                elif hands_in_mold > 0 and len(tap_tools_on_table) == 0:
-                    self.s2_tool_tapped = True
+            elif self.s2_tool_picked and not self.s2_tool_tapped:
+                # Nếu đã nhấc tap_tool: tay đưa vào khuôn gõ trong khi tap_tool không có trên bàn
+                if hands_in_mold > 0 and len(tap_tools_on_table) == 0:
+                    self.s2_tap_detected_frames += 1
+                    if self.s2_tap_detected_frames >= 2:
+                        self.s2_tool_tapped = True
 
             # Pha C: Để lại tap_tool về phía bàn
             # Dấu hiệu: Đã gõ xong (s2_tool_tapped), tap_tool xuất hiện trở lại trên bàn, và tay đã rút khỏi khuôn
             is_tool_back_on_table = (len(tap_tools_on_table) > 0)
             hands_clear_of_mold = (hands_in_mold == 0)
 
-            if self.s2_tool_tapped and is_tool_back_on_table and hands_clear_of_mold:
-                self.s2_tool_returned_frames += 1
+            if self.s2_tool_tapped:
+                if is_tool_back_on_table and hands_clear_of_mold:
+                    self.s2_tool_returned_frames += 1
+                elif hands_clear_of_mold and not tap_tool_in_mold:
+                    self.s2_tool_returned_frames += 1
             else:
                 self.s2_tool_returned_frames = 0
 
+            # RÀNG BUỘC BẮT BUỘC: Chưa gõ tap_tool vào khuôn thì TUYỆT ĐỐI không hoàn thành bước 2
+            if not self.s2_tool_tapped:
+                return False
+
             if not update_status:
-                return self.s2_tool_tapped and is_tool_back_on_table and hands_clear_of_mold
+                return self.s2_tool_tapped and (self.s2_tool_returned_frames >= 2)
 
             # Điều kiện hoàn thành Bước 2 (đã gộp):
-            # - Đã cầm tap_tool gõ vào khuôn (s2_tool_tapped == True)
+            # - Bắt buộc đã cầm tap_tool gõ vào khuôn (s2_tool_tapped == True)
             # - Đã để lại tap_tool về phía bàn (s2_tool_returned_frames >= 2)
             # - Tay đã rút khỏi khuôn
             if self.s2_tool_tapped and (self.s2_tool_returned_frames >= 2):
@@ -649,15 +676,14 @@ class ProductEngine(BaseEngine):
 
             if not update_status:
                 if req_tool == "tap_tool":
-                    return is_tap_tool_in_target or any(self._is_in_zone(side, target, centroid_only=centroid_only) for side in ["left", "right"])
+                    return is_tap_tool_in_target
                 if mode == "both":
                     return self._is_in_zone("left", target, centroid_only=centroid_only) and \
                            self._is_in_zone("right", target, centroid_only=centroid_only)
                 return any(self._is_in_zone(side, target, centroid_only=centroid_only) for side in ["left", "right"])
                 
             if req_tool == "tap_tool":
-                return self._zone_triggered[target].get("tool", False) or \
-                       self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
+                return self._zone_triggered[target].get("tool", False)
 
             if mode == "both":
                 return self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
@@ -769,7 +795,11 @@ class ProductEngine(BaseEngine):
         for hand in (self.last_hands or []):
             if hand.get("label", "").lower() != side:
                 continue
-            if self._check_bbox_polygon_intersection(hand["bbox"], zone_pts, hand["centroid"], w, h, centroid_only):
+            bbox = hand.get("bbox")
+            if bbox is None:
+                cx, cy = hand.get("centroid", [0, 0])
+                bbox = [int(cx * w) - 20, int(cy * h) - 20, int(cx * w) + 20, int(cy * h) + 20]
+            if self._check_bbox_polygon_intersection(bbox, zone_pts, hand["centroid"], w, h, centroid_only):
                 return True
         return False
 

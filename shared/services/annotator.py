@@ -14,6 +14,8 @@ class Annotator:
         """Vẽ các vùng ROI (Chữ nhật hoặc Đa giác) lên màn hình."""
         h, w = frame.shape[:2]
         for name, pts in zones.items():
+            if name.startswith("ignore_"):
+                continue
             if isinstance(pts[0], list): # Nếu là Đa giác (Polygon)
                 poly_pts = np.array([[int(p[0] * w), int(p[1] * h)] for p in pts], np.int32)
                 cv2.polylines(frame, [poly_pts], True, color, 2)

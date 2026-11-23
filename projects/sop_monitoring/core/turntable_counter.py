@@ -57,11 +57,12 @@ class TurntableCounter:
         self.fgbg_popup = cv2.createBackgroundSubtractorMOG2(history=25, varThreshold=45, detectShadows=False)
 
         # FSM State:
-        # IDLE -> TRIGGERED_WAIT_SPIN -> SPINNING -> WAIT_PRODUCT_POPUP -> COOLDOWN_LOCK -> ERROR_SPIN_ANOMALY
+        # IDLE -> TRIGGERED_WAIT_SPIN -> SPINNING -> WAIT_MOLD_PRODUCTS -> COOLDOWN_LOCK -> ERROR_SPIN_ANOMALY
         self.state = 'IDLE'
         self.trigger_time = 0.0
         self.spin_start_time = 0.0
         self.spin_finish_time = 0.0
+        self.actual_spin_dur = 0.0
         self.spin_frames = 0
         self.spin_gap_frames = 0
         self.peak_motion = 0
@@ -71,6 +72,10 @@ class TurntableCounter:
         self.is_moving = False
         self.is_turntable_moving = False
         self.is_popup_detected = False
+
+        # Nhận diện sản phẩm trong khuôn sau khi mâm xoay dừng
+        self.max_products_detected = 0
+        self.detected_product_samples: List[int] = []
 
         # Thống kê sản lượng và lượt xoay
         self.current_date = time.strftime('%Y-%m-%d')
@@ -84,6 +89,65 @@ class TurntableCounter:
         # Cờ vi phạm an toàn
         self.safety_violation: Optional[str] = None
 
+    def count_products_in_mold(
+        self,
+        products_data: Optional[List[Dict]],
+        mold_poly_normalized: List[List[float]],
+        w: int = 640,
+        h: int = 480
+    ) -> int:
+        """
+        Nhận diện và đếm số lượng sản phẩm (class 'product' hoặc 'sp') nằm trong vùng khuôn (mold).
+        """
+        if not products_data or not mold_poly_normalized or len(mold_poly_normalized) < 3:
+            return 0
+
+        poly_np = np.array(mold_poly_normalized, dtype=np.float32)
+        valid_classes = {"product", "sp"}
+        count = 0
+
+        for p in products_data:
+            cls_name = str(p.get("class", "")).lower().strip()
+            if cls_name not in valid_classes:
+                continue
+
+            # 1. Kiểm tra Centroid chuẩn hóa [0.0 - 1.0]
+            centroid = p.get("centroid")
+            if centroid:
+                cx, cy = float(centroid[0]), float(centroid[1])
+                if cx > 1.0 or cy > 1.0:
+                    cx /= w
+                    cy /= h
+            elif "bbox" in p:
+                bbox = p["bbox"]
+                bx1, by1, bx2, by2 = bbox[:4]
+                cx = (bx1 + bx2) / 2.0
+                cy = (by1 + by2) / 2.0
+                if cx > 1.0 or cy > 1.0:
+                    cx /= w
+                    cy /= h
+            else:
+                continue
+
+            if cv2.pointPolygonTest(poly_np, (cx, cy), False) >= 0:
+                count += 1
+                continue
+
+            # 2. Kiểm tra nếu bbox giao với khuôn
+            if "bbox" in p:
+                bbox = p["bbox"]
+                bx1, by1, bx2, by2 = bbox[:4]
+                if bx2 > 1.0 or by2 > 1.0:
+                    bx1 /= w
+                    by1 /= h
+                    bx2 /= w
+                    by2 /= h
+                corners = [(bx1, by1), (bx2, by1), (bx1, by2), (bx2, by2)]
+                if any(cv2.pointPolygonTest(poly_np, (float(px), float(py)), False) >= 0 for px, py in corners):
+                    count += 1
+
+        return count
+
     def trigger_button_pressed(self, curr_time: float) -> None:
         """Kích hoạt từ nút bấm bên ngoài."""
         if (curr_time - self.last_count_time) > self.debounce_sec:
@@ -93,6 +157,8 @@ class TurntableCounter:
                 self.spin_frames = 0
                 self.spin_gap_frames = 0
                 self.peak_motion = 0
+                self.max_products_detected = 0
+                self.detected_product_samples = []
 
     def update(
         self,
@@ -101,10 +167,11 @@ class TurntableCounter:
         turntable_poly_normalized: List[List[float]],
         popup_poly_normalized: Optional[List[List[float]]] = None,
         is_button_triggered: bool = False,
-        is_hand_in_mold: bool = False
+        is_hand_in_mold: bool = False,
+        products_data: Optional[List[Dict]] = None
     ) -> Dict[str, Any]:
         """
-        Cập nhật chuyển động mâm xoay và theo dõi khung nhỏ sản phẩm nhô lên từng frame.
+        Cập nhật chuyển động mâm xoay và nhận diện sản phẩm trong khuôn khi mâm xoay xong.
         """
         if frame is None or not turntable_poly_normalized:
             return self.get_status()
@@ -210,34 +277,48 @@ class TurntableCounter:
                             
                             self.cycle_rotations += 1
                             self.spin_finish_time = curr_time
+                            self.actual_spin_dur = actual_spin_dur
 
-                            # Nếu yêu cầu sản phẩm nhô lên ở khung nhỏ (TK_1A00-V0022)
-                            if self.require_product_popup and popup_poly_normalized:
-                                self.state = 'WAIT_PRODUCT_POPUP'
-                                logger.info(
-                                    f"[{self.product_id}] Mam xoay 180 dung thanh cong. Dang cho san pham nho len o khung nho..."
-                                )
-                            else:
-                                # Không yêu cầu kiểm tra popup -> Đếm trực tiếp
-                                self._confirm_product_completed(curr_time, actual_spin_dur)
+                            # Chuyển sang trạng thái nhận diện sản phẩm trong khuôn khi mâm xoay xong
+                            self.state = 'WAIT_MOLD_PRODUCTS'
+                            self.max_products_detected = 0
+                            self.detected_product_samples = []
+                            logger.info(
+                                f"[{self.product_id}] Mam xoay 180 dung thanh cong ({actual_spin_dur:.2f}s). Khuon xoay ra ngoai, dang nhan dien san pham trong khuon..."
+                            )
                         else:
                             self.state = 'IDLE'
                             self.spin_frames = 0
                             self.spin_gap_frames = 0
 
+            elif self.state == 'WAIT_MOLD_PRODUCTS':
+                # Khuôn đã xoay ra ngoài và dừng cố định -> Lấy mẫu nhận diện sản phẩm trong khuôn
+                mold_elapsed = curr_time - self.spin_finish_time
+                cur_count = self.count_products_in_mold(products_data, turntable_poly_normalized, w, h)
+                self.max_products_detected = max(self.max_products_detected, cur_count)
+                self.detected_product_samples.append(cur_count)
+
+                # Cửa sổ nhận diện: 
+                # - Nếu đã nhận diện được SP (>0) và quan sát tối thiểu 0.4s để ổn định, HOẶC
+                # - Hết thời gian chờ tối đa (1.2s)
+                if (self.max_products_detected > 0 and mold_elapsed >= 0.4) or (mold_elapsed >= 1.2):
+                    final_count = self.max_products_detected
+                    
+                    # Fallback an toàn nếu có cấu hình popup và phát hiện nhô lên nhưng AI chưa bắt kịp box
+                    if final_count == 0 and self.require_product_popup and getattr(self, "is_popup_detected", False):
+                        final_count = 1
+
+                    self._confirm_product_completed(curr_time, getattr(self, "actual_spin_dur", 1.5), product_count=final_count)
+
             elif self.state == 'WAIT_PRODUCT_POPUP':
-                # Chờ sản phẩm nhô lên ở khung nhỏ trong vòng wait_popup_timeout_sec
+                # Chờ sản phẩm nhô lên ở khung nhỏ trong vòng wait_popup_timeout_sec (legacy fallback)
                 popup_elapsed = curr_time - self.spin_finish_time
-                
-                # CHỐNG NHẦM: Nếu tay công nhân đang ở trong khuôn (is_hand_in_mold == True),
-                # đó là tay thao tác chứ TUYỆT ĐỐI KHÔNG PHẢI là sản phẩm tự nhô lên từ khuôn!
                 if not is_hand_in_mold and self.is_popup_detected:
                     logger.info(
                         f"[{self.product_id}][PRODUCT POP-UP DETECTED] Phat hien san pham nhua den nho len trong khung nho (score={popup_motion_score})!"
                     )
-                    self._confirm_product_completed(curr_time, popup_elapsed)
+                    self._confirm_product_completed(curr_time, popup_elapsed, product_count=1)
                 elif popup_elapsed > self.wait_popup_timeout_sec:
-                    # Hết thời gian chờ mà không thấy sản phẩm nhô lên (ví dụ: lượt xoay đưa khuôn trống ra hoặc xoay nhầm)
                     logger.info(f"[{self.product_id}] Khong co san pham nho len sau {popup_elapsed:.1f}s -> Bo qua, khong dem.")
                     self.state = 'IDLE'
 
@@ -252,35 +333,29 @@ class TurntableCounter:
 
         return self.get_status()
 
-    def _confirm_product_completed(self, curr_time: float, dur: float):
-        """Xác nhận hoàn tất chu kỳ sản phẩm và cộng +1 SP."""
+    def _confirm_product_completed(self, curr_time: float, dur: float, product_count: int = 1):
+        """Xác nhận hoàn tất chu kỳ sản phẩm và cộng đúng số sản phẩm nhận diện được trong khuôn."""
         self.spins_in_current_product += 1
         self.last_count_time = curr_time
         self.state = 'COOLDOWN_LOCK'
         self.spin_frames = 0
         self.spin_gap_frames = 0
 
-        # CHỈ ĐẾM +1 SP KHI KHUÔN MÂM NHỎ QUAY RA:
-        # Chu kỳ đảo chiều 180° gồm 2 lượt:
-        # - Lượt 1: KHUÔN MÂM NHỎ QUAY RA -> ĐẾM +1 SP!
-        # - Lượt 2: MÂM TO QUAY -> KHÔNG TÍNH SP!
-        if self.spins_in_current_product == 1:
-            self.total_products += self.products_per_cycle
-
+        if product_count > 0:
+            self.total_products += product_count
             self.pending_product_event = {
-                "added_products": self.products_per_cycle,
+                "added_products": product_count,
                 "rotations": self.cycle_rotations,
                 "total_products": self.total_products,
                 "duration": round(dur, 2)
             }
             logger.info(
-                f"[{self.product_id}][KHUON MAM NHO QUAY RA] Xac nhan +{self.products_per_cycle} SP! | Tong san luong: {self.total_products} SP (Tong luot xoay: {self.cycle_rotations})"
+                f"[{self.product_id}][MAM XOAY HOAN THANH] Nhan dien duoc {product_count} san pham trong khuon -> +{product_count} SP! | Tong san luong: {self.total_products} SP (Tong luot xoay: {self.cycle_rotations})"
             )
         else:
-            # Lượt 2 (Mâm to quay) -> reset nhịp về 0 cho chu kỳ tiếp theo, không đếm
-            self.spins_in_current_product = 0
+            self.pending_product_event = None
             logger.info(
-                f"[{self.product_id}][MAM TO QUAY] Mam to quay -> KHONG TINH SP. Tong luot xoay: {self.cycle_rotations}."
+                f"[{self.product_id}][MAM XOAY HOAN THANH] Khuon xoay ra ngoai KHONG co san pham (khuon trong) -> +0 SP. | Tong san luong: {self.total_products} SP (Tong luot xoay: {self.cycle_rotations})"
             )
 
     def pop_pending_product_event(self) -> Optional[Dict[str, Any]]:

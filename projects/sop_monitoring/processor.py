@@ -183,10 +183,25 @@ class FrameProcessor:
                             and (d["bbox"][2] - d["bbox"][0]) <= frame.shape[1] * 0.35
                             and (d["bbox"][3] - d["bbox"][1]) <= frame.shape[0] * 0.35
                         ]
-                        self._cached_products = [
+                        raw_products = [
                             d for d in detections 
-                            if d.get("class") in ["sp", "part_hand", "part_tray", "screw", "product", "accessory", "component", "tap_tool"]
+                            if d.get("class") in ["sp", "part_hand", "part_tray", "screw", "product", "accessory", "component", "tap_tool", "slide"]
                         ]
+                        
+                        # Lọc bỏ sản phẩm nhận diện nhầm trong các vùng loại trừ (ignore_product_zone)
+                        ignore_zone_pts = getattr(self.engine, "zones", {}).get("ignore_product_zone") if hasattr(self, "engine") else None
+                        if ignore_zone_pts and len(ignore_zone_pts) >= 3:
+                            poly_ignore = np.array(ignore_zone_pts, dtype=np.float32)
+                            valid_prods = []
+                            for p in raw_products:
+                                bbox = p.get("bbox", [0, 0, 0, 0])
+                                cx = ((bbox[0] + bbox[2]) / 2) / self._target_w
+                                cy = ((bbox[1] + bbox[3]) / 2) / self._target_h
+                                if cv2.pointPolygonTest(poly_ignore, (float(cx), float(cy)), False) < 0:
+                                    valid_prods.append(p)
+                            self._cached_products = valid_prods
+                        else:
+                            self._cached_products = raw_products
                         self._cached_robots = [d for d in detections if d.get("class") == "robot"]
                 
                         # 1. Lọc tay ngoài vùng làm việc bằng Dynamic ROI
@@ -206,9 +221,12 @@ class FrameProcessor:
                         self._cached_robots = []
                         hands_data = []
 
-                    # 3. Dynamic Engine Update (truyền thêm robot_data cho TFF4040)
+                    # 3. Dynamic Engine Update (truyền thêm cached_products cho mâm xoay nhận diện SP)
                     if hasattr(self.engine, "update_turntable_motion"):
-                        self.engine.update_turntable_motion(frame, loop_start)
+                        try:
+                            self.engine.update_turntable_motion(frame, loop_start, self._cached_products)
+                        except TypeError:
+                            self.engine.update_turntable_motion(frame, loop_start)
 
                     self.latest_status = self.engine.update(hands_data, self._cached_products, self._cached_robots)
             
@@ -242,6 +260,9 @@ class FrameProcessor:
                             elif p_cls == "tap_tool":
                                 p_color = (255, 0, 255) # Tím hồng cho dụng cụ đập
                                 p_label = "Tap tool"
+                            elif p_cls == "slide":
+                                p_color = (0, 255, 255) # Vàng cho slide
+                                p_label = "Slide"
                             else:
                                 p_color = (255, 0, 0) # Xanh dương cho sản phẩm
                                 p_label = "San pham"
@@ -431,15 +452,17 @@ class FrameProcessor:
         threading.Thread(target=background_task, daemon=True).start()
 
     def _handle_product_pickup(self, product_event: Dict):
-        """Xử lý ghi nhận khi robot thò tay vào lấy sản phẩm thành công."""
+        """Xử lý ghi nhận khi sản phẩm hoàn thành thành công từ mâm xoay hoặc robot."""
         def background_task():
-            added = float(product_event.get("added_products", 2))
-            logger.info(f"FrameProcessor [{self.cam_id}]: Robot product pickup event (+{added} SP). Logging to DB.")
+            added = float(product_event.get("added_products", 1))
+            if added <= 0:
+                return
+            logger.info(f"FrameProcessor [{self.cam_id}]: Product completed event (+{int(added)} SP). Logging to DB.")
             EventQueries.log_event(
                 camera_id=self.cam_id,
-                violation_type="robot_pickup",
-                step_detected="Robot lấy 2 SP từ khuôn",
-                expected_step="Robot lấy 2 SP từ khuôn",
+                violation_type="product_pickup",
+                step_detected=f"Mâm xoay hoàn thành: +{int(added)} SP",
+                expected_step=f"Mâm xoay hoàn thành: +{int(added)} SP",
                 sop_status="product_pickup",
                 confidence=1.0,
                 duration=added
