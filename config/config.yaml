@@ -10,6 +10,11 @@ hub:
   frame_cache_ttl_sec: 10  # Max seconds before marking edge as offline
 
 products:
+  - id: "TFF4058"
+    name: "TFF4058"
+    sop_file: "projects/sop_monitoring/config/TFF4058.yaml"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+
   - id: "TFF4040"
     name: "TFF4040"
     sop_file: "projects/sop_monitoring/config/TFF4040.yaml"
@@ -196,22 +201,24 @@ models:
 cameras:    
   - id: "machine_02"
     name: "Máy 2"
-    illustration: "/static/illustration/may_4.jpg"
-    rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.24:554/Streaming/Channels/102"
-    sop_file: "projects/sop_monitoring/config/TNA2269.yaml"
-    engine_id: "TNA2269"
+    rtsp_url: ""  # Điền địa chỉ camera máy 2
+    sop_file: "projects/sop_monitoring/config/TFF4058.yaml"
+    engine_id: "TFF4058"
     allowed_products:
-      - "TNA2269-F/VI-6M"
-      - "TKS1176-C/VI"
-      - "HF9C529"
-      - "1A007302-V0022"
-      - "K1B-H2110-0000=1JK"
-      - "1A006715-V0122"
-      - "TFR1612-B/VI"
-      - "479132-V0122"
-      - "TFF4057-D/VI"
-      - "TFF4058-D/VI"
-    yolo_model: "shared/models/yolo/TNA2269.onnx"
+      - "TFF4058"
+    yolo_model: "shared/models/yolo/TFF4040_FINAL2.onnx"
+    resolution: [640, 480]
+    fps_cap: 15
+    conf_threshold: 0.35
+
+  - id: "machine_03"
+    name: "Máy 3"
+    illustration: "/static/illustration/may_3.png"
+    rtsp_url: "rtsp://admin:Htmp%402019@192.168.103.20:554/Streaming/Channels/102"
+    sop_file: ""
+    engine_id: ""
+    allowed_products: []
+    yolo_model: ""
     resolution: [640, 480]
     fps_cap: 15
     conf_threshold: 0.35
