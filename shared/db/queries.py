@@ -1065,3 +1065,135 @@ class DefinitionQueries:
         finally:
             cursor.close()
             conn.close()
+
+
+class CameraZoneQueries:
+    """Truy vấn đọc/ghi vùng ROI (zones) theo từng máy (station_id) và mã hàng (product_id)."""
+
+    @staticmethod
+    def _ensure_table(cursor) -> None:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sop_camera_zones (
+                id              INT AUTO_INCREMENT PRIMARY KEY,
+                station_id      VARCHAR(64) NOT NULL,
+                product_id      VARCHAR(128) NOT NULL DEFAULT 'ALL',
+                zone_name       VARCHAR(64) NOT NULL,
+                points_json     TEXT NOT NULL,
+                updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_station_product_zone (station_id, product_id, zone_name)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+    @staticmethod
+    def get_zones(station_id: str, product_id: Optional[str] = None) -> Dict[str, List[List[float]]]:
+        """Lấy vùng từ DB: ưu tiên vùng riêng của (station_id, product_id), fallback về (station_id, 'ALL')."""
+        if not station_id:
+            return {}
+        conn = db.get_connection()
+        if conn is None:
+            return {}
+        cursor = conn.cursor()
+        try:
+            import json
+            CameraZoneQueries._ensure_table(cursor)
+            sid = str(station_id).strip()
+            pid = str(product_id).strip() if product_id else None
+
+            result: Dict[str, List[List[float]]] = {}
+            # 1. Nạp vùng dùng chung ('ALL') trước
+            cursor.execute(
+                "SELECT zone_name, points_json FROM sop_camera_zones WHERE station_id = %s AND product_id = 'ALL'",
+                (sid,)
+            )
+            for row in cursor.fetchall():
+                try:
+                    pts = json.loads(row["points_json"])
+                    if isinstance(pts, list) and len(pts) >= 3:
+                        result[row["zone_name"]] = pts
+                except Exception:
+                    continue
+
+            # 2. Ghi đè bằng vùng riêng của product_id nếu có
+            if pid and pid != "ALL":
+                cursor.execute(
+                    "SELECT zone_name, points_json FROM sop_camera_zones WHERE station_id = %s AND product_id = %s",
+                    (sid, pid)
+                )
+                for row in cursor.fetchall():
+                    try:
+                        pts = json.loads(row["points_json"])
+                        if isinstance(pts, list) and len(pts) >= 3:
+                            result[row["zone_name"]] = pts
+                    except Exception:
+                        continue
+
+            return result
+        except Exception as e:
+            logger.error(f"DB Error getting camera zones for {station_id}/{product_id}: {e}")
+            return {}
+        finally:
+            cursor.close()
+            conn.close()
+
+    @staticmethod
+    def save_zones(station_id: str, zones: Dict[str, List[List[float]]], product_id: str = "ALL") -> bool:
+        """Lưu các vùng vào DB theo (station_id, product_id)."""
+        if not station_id or not isinstance(zones, dict):
+            return False
+        conn = db.get_connection()
+        if conn is None:
+            return False
+        cursor = conn.cursor()
+        try:
+            import json
+            CameraZoneQueries._ensure_table(cursor)
+            sid = str(station_id).strip()
+            pid = str(product_id).strip() if product_id else "ALL"
+            for zone_name, pts in zones.items():
+                if not isinstance(pts, list) or len(pts) < 3:
+                    continue
+                pts_json = json.dumps(pts)
+                cursor.execute(
+                    """
+                    INSERT INTO sop_camera_zones (station_id, product_id, zone_name, points_json)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE points_json = VALUES(points_json)
+                    """,
+                    (sid, pid, str(zone_name).strip(), pts_json)
+                )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"DB Error saving camera zones for {station_id}/{product_id}: {e}")
+            conn.rollback()
+            return False
+        finally:
+            cursor.close()
+            conn.close()
+
+    @staticmethod
+    def delete_zone(station_id: str, zone_name: str, product_id: str = "ALL") -> bool:
+        """Xóa một vùng khỏi DB theo (station_id, product_id, zone_name)."""
+        if not station_id or not zone_name:
+            return False
+        conn = db.get_connection()
+        if conn is None:
+            return False
+        cursor = conn.cursor()
+        try:
+            CameraZoneQueries._ensure_table(cursor)
+            sid = str(station_id).strip()
+            pid = str(product_id).strip() if product_id else "ALL"
+            cursor.execute(
+                "DELETE FROM sop_camera_zones WHERE station_id = %s AND product_id = %s AND zone_name = %s",
+                (sid, pid, str(zone_name).strip())
+            )
+            conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"DB Error deleting zone {zone_name} for {station_id}/{product_id}: {e}")
+            conn.rollback()
+            return False
+        finally:
+            cursor.close()
+            conn.close()

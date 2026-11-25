@@ -94,6 +94,7 @@ class FrameProcessor:
         self._monitoring_lock = threading.RLock()
         self._completion_logged = False  # Cờ để chặn ghi log thành công nhiều lần
         self.current_processed_frame = None
+        self.current_raw_frame = None
         self.frame_lock = threading.Lock()  # Bảo vệ current_processed_frame khi đọc từ HTTP generator
         self.latest_status = {"sop_status": "idle", "progress_percent": 0}
         self.sop_config = None
@@ -152,6 +153,7 @@ class FrameProcessor:
             frame = self.stream.get_frame()
             if frame is None:
                 time.sleep(0.05); continue
+            self.current_raw_frame = frame.copy()
 
             with self._monitoring_lock:
                 if not self.monitoring_enabled:
@@ -474,7 +476,7 @@ class FrameProcessor:
         """Thay đổi engine logic của trạm sang một mã sản phẩm khác."""
         logger.info(f"FrameProcessor [{self.cam_id}]: Switching to product engine '{product_id}'...")
         try:
-            resolved_sop = EngineLoader.resolve_zones_for_camera(sop_config, self.cam_id)
+            resolved_sop = EngineLoader.resolve_zones_for_camera(sop_config, self.cam_id, product_id=product_id)
             new_engine = EngineLoader.create_engine(product_id, resolved_sop, camera_id=self.cam_id)
             
             # Tạm thời khóa để đổi engine

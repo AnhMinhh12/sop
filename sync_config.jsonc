@@ -18,7 +18,7 @@
 		"deleteRemote": false,
 		"upload_to_root": false,
 		"distPath": [],
-		"remotePath": "/home/admin",
+		"remotePath": "/home/admin/AI_Monitoring_Hub",
 		"excludePath": [],
 		"downloadPath": "",
 		"downloadExcludePath": [],

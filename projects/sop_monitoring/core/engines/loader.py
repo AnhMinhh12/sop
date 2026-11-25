@@ -69,7 +69,7 @@ class EngineLoader:
             raise
 
     @staticmethod
-    def resolve_zones_for_camera(config: Dict[str, Any], camera_id: str = None) -> Dict[str, Any]:
+    def resolve_zones_for_camera(config: Dict[str, Any], camera_id: str = None, product_id: str = None) -> Dict[str, Any]:
         """
         Tự động bốc đúng vùng ROI (zones) theo từng Camera nếu file cấu hình có khai báo 'camera_zones'.
         Ưu tiên:
@@ -100,11 +100,24 @@ class EngineLoader:
             if matched_zones:
                 resolved_config["zones"] = matched_zones
 
+        # Giữ zone fix cứng trên YAML làm mặc định; ưu tiên ghi đè bằng DB (mã cụ thể > ALL)
+        if target_cam:
+            try:
+                from shared.db.queries import CameraZoneQueries
+                db_zones = CameraZoneQueries.get_zones(str(target_cam).strip(), product_id=product_id)
+                if db_zones:
+                    base_zones = dict(resolved_config.get("zones") or {})
+                    base_zones.update(db_zones)
+                    resolved_config["zones"] = base_zones
+                    logger.info(f"EngineLoader: Applied {len(db_zones)} DB zones for [{target_cam}/{product_id or 'ALL'}]")
+            except Exception as e:
+                logger.warning(f"EngineLoader: Could not load DB zones for [{target_cam}]: {e}")
+
         return resolved_config
 
     @staticmethod
     def create_engine(product_id: str, config: Dict[str, Any], camera_id: str = None) -> BaseEngine:
-        """Khởi tạo một instance của engine với zones tự động chọn theo camera."""
-        resolved_config = EngineLoader.resolve_zones_for_camera(config, camera_id)
+        """Khởi tạo một instance của engine với zones tự động chọn theo camera và mã hàng."""
+        resolved_config = EngineLoader.resolve_zones_for_camera(config, camera_id, product_id=product_id)
         engine_class = EngineLoader.get_engine_class(product_id)
         return engine_class(resolved_config)
