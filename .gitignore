@@ -73,6 +73,7 @@ test_*.py
 
 # Configuration
 config/config.yaml
+sync_config.jsonc
 
 # Environments
 .env.*

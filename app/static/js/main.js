@@ -1874,7 +1874,7 @@ async function openZoneEditorModal(camId) {
         const imgFeed = document.getElementById(`video-feed-${camId}`);
         const hasImgFrame = imgFeed && imgFeed.complete && imgFeed.naturalWidth > 0;
         if (!data.stream_ready && !hasImgFrame) {
-            alert('Chưa bắt được luồng camera hoặc video! Vui lòng đợi luồng hiển thị rồi mới vẽ vùng.');
+            showZoneToast('Chưa bắt được luồng camera hoặc video! Vui lòng đợi luồng hiển thị rồi mới vẽ vùng.', 'error');
             return;
         }
 
@@ -1905,7 +1905,7 @@ async function openZoneEditorModal(camId) {
         refreshZoneSnapshot();
     } catch (err) {
         console.error('Error opening zone modal:', err);
-        alert('Không thể mở trình vẽ vùng.');
+        showZoneToast('Không thể mở trình vẽ vùng.', 'error');
     }
 }
 
@@ -1964,14 +1964,14 @@ function showZoneToast(message, type = 'success') {
     if (!toast) {
         toast = document.createElement('div');
         toast.id = 'zone-toast-banner';
-        toast.style.cssText = 'position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 6px; padding: 10px 14px; font-family: Inter, system-ui, sans-serif; font-size: 13px; font-weight: 500; color: #09090B; display: flex; align-items: center; gap: 8px; transition: opacity 0.2s ease;';
+        toast.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 9999; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 6px; padding: 13px 18px; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 500; color: #09090B; display: flex; align-items: center; gap: 10px; transition: opacity 0.2s ease;';
         document.body.appendChild(toast);
     }
     const isErr = type === 'error';
     const iconColor = isErr ? '#B91C1C' : '#047857';
     const iconSvg = isErr
-        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`
-        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+        ? `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`
+        : `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
     toast.innerHTML = `${iconSvg}<span>${message}</span>`;
     toast.style.opacity = '1';
@@ -1981,6 +1981,37 @@ function showZoneToast(message, type = 'success') {
         toast.style.opacity = '0';
         setTimeout(() => { toast.style.display = 'none'; }, 200);
     }, 3200);
+}
+
+function showZoneConfirm(message, onConfirm) {
+    let overlay = document.getElementById('zone-confirm-modal');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'zone-confirm-modal';
+        overlay.style.cssText = 'position: fixed; inset: 0; z-index: 10000; background: rgba(10, 10, 11, 0.56); display: flex; align-items: center; justify-content: center; padding: 16px; font-family: Inter, system-ui, sans-serif;';
+        overlay.innerHTML = `
+            <div style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 8px; max-width: 400px; width: 100%; overflow: hidden;">
+                <div style="padding: 16px 20px; border-bottom: 1px solid #E4E4E7;">
+                    <div style="font-size: 14px; font-weight: 600; color: #09090B; letter-spacing: -0.02em; margin-bottom: 6px;">Xác nhận thao tác</div>
+                    <div id="zone-confirm-msg" style="font-size: 13px; color: #71717A; line-height: 1.5;"></div>
+                </div>
+                <div style="padding: 12px 20px; background: #FAFAFA; display: flex; justify-content: flex-end; gap: 8px;">
+                    <button id="zone-confirm-cancel" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B; padding: 6px 14px; font-size: 12px; font-weight: 500; cursor: pointer;">Hủy</button>
+                    <button id="zone-confirm-ok" style="border: 1px solid #B91C1C; border-radius: 6px; background: #B91C1C; color: #FFFFFF; padding: 6px 14px; font-size: 12px; font-weight: 500; cursor: pointer;">Xác nhận</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+    document.getElementById('zone-confirm-msg').textContent = message;
+    overlay.style.display = 'flex';
+
+    const close = () => { overlay.style.display = 'none'; };
+    document.getElementById('zone-confirm-cancel').onclick = close;
+    document.getElementById('zone-confirm-ok').onclick = () => {
+        close();
+        if (onConfirm) onConfirm();
+    };
 }
 
 function _getTargetProductScope() {
@@ -2028,22 +2059,23 @@ async function deleteModalZoneFromDB() {
     const zName = zoneModalState.activeZone;
     if (!camId || !zName) return;
     const targetProductId = _getTargetProductScope();
-    if (!confirm(`Xóa vùng "${zName}" (${targetProductId}) khỏi Database của máy ${camId}?`)) return;
-
-    try {
-        const res = await fetch(`/api/station/${camId}/zones/${encodeURIComponent(zName)}?product_id=${encodeURIComponent(targetProductId)}`, {
-            method: 'DELETE'
-        });
-        if (res.ok) {
-            delete zoneModalState.zones[zName];
-            renderZoneModalCanvas();
-            showZoneToast(`Đã xóa vùng "${zName}" khỏi Database.`);
-        } else {
-            showZoneToast('Không thể xóa vùng khỏi DB.', 'error');
+    showZoneConfirm(`Xóa vùng "${zName}" (${targetProductId}) khỏi Database của máy ${camId}?`, async () => {
+        try {
+            const res = await fetch(`/api/station/${camId}/zones/${encodeURIComponent(zName)}?product_id=${encodeURIComponent(targetProductId)}`, {
+                method: 'DELETE'
+            });
+            if (res.ok) {
+                delete zoneModalState.zones[zName];
+                renderZoneModalCanvas();
+                showZoneToast(`Đã xóa vùng "${zName}" khỏi Database.`);
+            } else {
+                showZoneToast('Không thể xóa vùng khỏi DB.', 'error');
+            }
+        } catch (err) {
+            console.error('Delete zone error:', err);
+            showZoneToast('Lỗi kết nối khi xóa vùng khỏi DB.', 'error');
         }
-    } catch (err) {
-        console.error('Delete zone error:', err);
-    }
+    });
 }
 
 function renderZoneModalCanvas() {
