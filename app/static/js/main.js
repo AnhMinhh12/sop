@@ -1042,8 +1042,8 @@ function renderOverviewGrid(cameras) {
                 <div class="progress-bar-container"><div class="progress-bar"><div id="progress-${cam.id}" class="progress-fill" style="width: 0%"></div></div></div>
                 ${monitoringButton(cam)}
                 <div id="zone-draw-container-${cam.id}" class="hidden mt-2 mb-3">
-                    <button id="btn-zone-draw-${cam.id}" onclick="openZoneEditorModal('${cam.id}')" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B; letter-spacing: -0.01em;" class="w-full py-2 px-3 hover:bg-zinc-50 font-medium text-xs transition flex items-center justify-center gap-2">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                    <button id="btn-zone-draw-${cam.id}" onclick="openZoneEditorModal('${cam.id}')" style="border: 1px solid rgba(59, 130, 246, 0.45); border-radius: 10px; background: rgba(59, 130, 246, 0.12); color: #93c5fd;" class="w-full py-2 px-3 hover:bg-blue-500/25 font-semibold text-sm transition flex items-center justify-center gap-2">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
                         <span>Thiết lập vùng ROI</span>
                     </button>
                 </div>
@@ -1066,11 +1066,11 @@ function renderStationDetail(cam) {
                 </div>
             </div>
             <div class="info-panel">
-                <div class="station-header">
-                    <div class="station-name">${cam.name}</div>
-                    <div class="flex items-center gap-2">
-                        <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full text-sm">0 SP</span>
-                        <div id="status-${cam.id}" class="status-indicator">${cam.monitoring_enabled === false ? 'ĐÃ TẮT GIÁM SÁT' : 'READY'}</div>
+                <div class="station-header flex-wrap gap-2">
+                    <div class="station-name whitespace-nowrap">${cam.name}</div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full text-xs whitespace-nowrap">0 SP</span>
+                        <div id="status-${cam.id}" class="status-indicator whitespace-nowrap">${cam.monitoring_enabled === false ? 'ĐÃ TẮT GIÁM SÁT' : 'READY'}</div>
                     </div>
                 </div>
 
@@ -1082,8 +1082,8 @@ function renderStationDetail(cam) {
                 </div>
                 ${monitoringButton(cam)}
                 <div id="zone-draw-container-${cam.id}" class="hidden mt-2 mb-3">
-                    <button id="btn-zone-draw-${cam.id}" onclick="openZoneEditorModal('${cam.id}')" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B; letter-spacing: -0.01em;" class="w-full py-2 px-3 hover:bg-zinc-50 font-medium text-xs transition flex items-center justify-center gap-2">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                    <button id="btn-zone-draw-${cam.id}" onclick="openZoneEditorModal('${cam.id}')" style="border: 1px solid rgba(59, 130, 246, 0.45); border-radius: 10px; background: rgba(59, 130, 246, 0.12); color: #93c5fd;" class="w-full py-2 px-3 hover:bg-blue-500/25 font-semibold text-sm transition flex items-center justify-center gap-2">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
                         <span>Thiết lập vùng ROI</span>
                     </button>
                 </div>
@@ -1809,38 +1809,34 @@ function ensureZoneModal() {
 
     modal = document.createElement('div');
     modal.id = 'zone-editor-modal';
-    modal.className = 'hidden fixed inset-0 z-50 flex items-center justify-center p-4';
-    modal.style.backgroundColor = 'rgba(10, 10, 11, 0.72)';
-    modal.style.fontFamily = 'Inter, system-ui, -apple-system, sans-serif';
+    modal.className = 'hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4';
     modal.innerHTML = `
-        <div style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 8px; max-width: 1024px; width: 100%;" class="flex flex-col overflow-hidden">
-            <div style="border-bottom: 1px solid #E4E4E7; background: #FFFFFF;" class="px-4 py-2.5 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <span style="color: #09090B; letter-spacing: -0.02em;" class="font-semibold text-sm">Thiết lập vùng ROI</span>
-                    <span style="color: #E4E4E7;">/</span>
-                    <span id="zone-modal-cam-label" style="color: #71717A; font-variant-numeric: tabular-nums;" class="text-xs font-medium"></span>
-                    <span style="color: #E4E4E7;">·</span>
-                    <span id="zone-modal-product-label" style="color: #18181B; font-variant-numeric: tabular-nums;" class="text-xs font-medium"></span>
+        <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl max-w-5xl w-full flex flex-col overflow-hidden text-slate-100">
+            <div class="px-5 py-3 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
+                <div class="font-bold text-base flex items-center gap-2">
+                    <span>Thiết lập vùng ROI</span>
+                    <span class="text-slate-500">/</span>
+                    <span id="zone-modal-cam-label" class="text-emerald-400 text-sm"></span>
+                    <span class="text-slate-500">·</span>
+                    <span id="zone-modal-product-label" class="text-blue-300 text-sm"></span>
                 </div>
-                <button onclick="closeZoneEditorModal()" title="Đóng (Esc)" style="color: #71717A; border: 1px solid #E4E4E7; border-radius: 4px;" class="px-2 py-0.5 text-xs hover:bg-zinc-100 hover:text-zinc-900 transition flex items-center gap-1.5">
-                    <span>Esc</span>
-                </button>
+                <button onclick="closeZoneEditorModal()" title="Đóng (Esc)" class="text-slate-400 hover:text-white bg-slate-700/60 hover:bg-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Esc</button>
             </div>
-            <div style="background: #FAFAFA; border-bottom: 1px solid #E4E4E7;" class="px-4 py-2 flex flex-wrap items-center gap-2.5">
-                <label style="color: #71717A;" class="text-xs font-medium">Vùng</label>
-                <select id="zone-modal-select" onchange="onZoneModalSelectChange()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #09090B;" class="text-xs font-medium py-1 px-2.5 min-w-[170px] focus:outline-none focus:border-zinc-400"></select>
-                <span id="zone-modal-pt-count" style="color: #71717A; font-variant-numeric: tabular-nums; border: 1px solid #E4E4E7; border-radius: 4px; background: #FFFFFF;" class="text-xs px-2 py-0.5">0 điểm</span>
-                <span style="color: #71717A;" class="text-xs ml-1 hidden sm:inline">Chuột trái: Chấm điểm · Chuột phải: Hoàn tác</span>
-                <div class="flex items-center gap-1.5 ml-auto">
-                    <button onclick="refreshZoneSnapshot()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B;" class="px-2.5 py-1 hover:bg-zinc-100 text-xs font-medium transition">Chụp lại</button>
-                    <button onclick="clearCurrentModalZone()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B;" class="px-2.5 py-1 hover:bg-zinc-100 text-xs font-medium transition">Vẽ lại</button>
-                    <button onclick="deleteModalZoneFromDB()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #B91C1C;" class="px-2.5 py-1 hover:bg-red-50 text-xs font-medium transition">Xóa DB</button>
-                    <button onclick="saveModalZonesToDB()" style="background: #047857; border: 1px solid #047857; border-radius: 6px; color: #FFFFFF;" class="px-3 py-1 hover:opacity-90 text-xs font-medium transition">Lưu vùng</button>
+            <div class="p-3 bg-slate-800/70 flex flex-wrap items-center gap-3 border-b border-slate-700">
+                <label class="font-semibold text-slate-300 text-sm">Vùng:</label>
+                <select id="zone-modal-select" onchange="onZoneModalSelectChange()" class="bg-slate-900 border border-slate-600 text-slate-100 rounded-lg text-sm py-1.5 px-3 min-w-[180px]"></select>
+                <span id="zone-modal-pt-count" class="text-xs font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg">0 điểm</span>
+                <span class="text-xs text-slate-400 hidden sm:inline">Chuột trái: Chấm điểm · Chuột phải: Hoàn tác</span>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button onclick="refreshZoneSnapshot()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-lg text-xs font-semibold transition">Chụp lại</button>
+                    <button onclick="clearCurrentModalZone()" class="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold transition">Vẽ lại</button>
+                    <button onclick="deleteModalZoneFromDB()" class="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-semibold transition">Xóa DB</button>
+                    <button onclick="saveModalZonesToDB()" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition">Lưu vùng</button>
                 </div>
             </div>
-            <div style="background: #0A0A0B; min-height: 360px;" class="p-4 flex items-center justify-center overflow-auto">
-                <div style="position: relative; display: inline-block; line-height: 0; border: 1px solid #27272A; border-radius: 4px; overflow: hidden;">
-                    <img id="zone-modal-img" alt="Camera Snapshot" style="max-width: 100%; max-height: 70vh; display: block; user-select: none;" draggable="false" />
+            <div class="p-4 bg-slate-950 flex items-center justify-center overflow-auto" style="min-height: 360px;">
+                <div style="position: relative; display: inline-block; line-height: 0; border: 1px solid #334155; border-radius: 8px; overflow: hidden;">
+                    <img id="zone-modal-img" alt="Snapshot" style="max-width: 100%; max-height: 70vh; display: block; user-select: none;" draggable="false" />
                     <canvas id="zone-modal-canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: crosshair;"></canvas>
                 </div>
             </div>
@@ -1964,7 +1960,7 @@ function showZoneToast(message, type = 'success') {
     if (!toast) {
         toast = document.createElement('div');
         toast.id = 'zone-toast-banner';
-        toast.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 9999; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 6px; padding: 13px 18px; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 500; color: #09090B; display: flex; align-items: center; gap: 10px; transition: opacity 0.2s ease;';
+        toast.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 9999; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 13px 18px; font-size: 14px; font-weight: 600; color: #f8fafc; box-shadow: 0 10px 25px rgba(0,0,0,0.35); display: flex; align-items: center; gap: 10px; transition: opacity 0.2s ease;';
         document.body.appendChild(toast);
     }
     const isErr = type === 'error';
@@ -1988,16 +1984,16 @@ function showZoneConfirm(message, onConfirm) {
     if (!overlay) {
         overlay = document.createElement('div');
         overlay.id = 'zone-confirm-modal';
-        overlay.style.cssText = 'position: fixed; inset: 0; z-index: 10000; background: rgba(10, 10, 11, 0.56); display: flex; align-items: center; justify-content: center; padding: 16px; font-family: Inter, system-ui, sans-serif;';
+        overlay.style.cssText = 'position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px;';
         overlay.innerHTML = `
-            <div style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 8px; max-width: 400px; width: 100%; overflow: hidden;">
-                <div style="padding: 16px 20px; border-bottom: 1px solid #E4E4E7;">
-                    <div style="font-size: 14px; font-weight: 600; color: #09090B; letter-spacing: -0.02em; margin-bottom: 6px;">Xác nhận thao tác</div>
-                    <div id="zone-confirm-msg" style="font-size: 13px; color: #71717A; line-height: 1.5;"></div>
+            <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl max-w-sm w-full overflow-hidden text-slate-100">
+                <div class="p-5 border-b border-slate-700">
+                    <div class="text-base font-bold text-white mb-1.5">Xác nhận thao tác</div>
+                    <div id="zone-confirm-msg" class="text-sm text-slate-300 leading-relaxed"></div>
                 </div>
-                <div style="padding: 12px 20px; background: #FAFAFA; display: flex; justify-content: flex-end; gap: 8px;">
-                    <button id="zone-confirm-cancel" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B; padding: 6px 14px; font-size: 12px; font-weight: 500; cursor: pointer;">Hủy</button>
-                    <button id="zone-confirm-ok" style="border: 1px solid #B91C1C; border-radius: 6px; background: #B91C1C; color: #FFFFFF; padding: 6px 14px; font-size: 12px; font-weight: 500; cursor: pointer;">Xác nhận</button>
+                <div class="px-5 py-3 bg-slate-800/80 flex justify-end gap-2">
+                    <button id="zone-confirm-cancel" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition">Hủy</button>
+                    <button id="zone-confirm-ok" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">Xác nhận</button>
                 </div>
             </div>
         `;
