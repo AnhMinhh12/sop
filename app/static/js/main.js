@@ -1041,6 +1041,12 @@ function renderOverviewGrid(cameras) {
                 <div id="step-name-${cam.id}" class="overview-step">${cam.monitoring_enabled === false ? 'Đã tắt giám sát' : 'Ready'}</div>
                 <div class="progress-bar-container"><div class="progress-bar"><div id="progress-${cam.id}" class="progress-fill" style="width: 0%"></div></div></div>
                 ${monitoringButton(cam)}
+                <div id="zone-draw-container-${cam.id}" class="hidden mt-2 mb-3">
+                    <button id="btn-zone-draw-${cam.id}" onclick="openZoneEditorModal('${cam.id}')" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B; letter-spacing: -0.01em;" class="w-full py-2 px-3 hover:bg-zinc-50 font-medium text-xs transition flex items-center justify-center gap-2">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                        <span>Thiết lập vùng ROI</span>
+                    </button>
+                </div>
             </div>
         `;
         grid.appendChild(card);
@@ -1055,7 +1061,7 @@ function renderStationDetail(cam) {
         <div class="station-card" id="station-${cam.id}" style="height: calc(100vh - 140px); min-height: 500px;">
             <div class="video-section">
                 <div class="video-wrapper">
-                    <img class="video-feed" src="/video_feed/${cam.id}" alt="Stream">
+                    <img id="video-feed-${cam.id}" class="video-feed" src="/video_feed/${cam.id}" alt="Stream">
                     <div class="bimanual-status">LH<div id="lh-${cam.id}" class="dot"></div> RH<div id="rh-${cam.id}" class="dot"></div></div>
                 </div>
             </div>
@@ -1075,6 +1081,12 @@ function renderStationDetail(cam) {
                     </select>
                 </div>
                 ${monitoringButton(cam)}
+                <div id="zone-draw-container-${cam.id}" class="hidden mt-2 mb-3">
+                    <button id="btn-zone-draw-${cam.id}" onclick="openZoneEditorModal('${cam.id}')" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B; letter-spacing: -0.01em;" class="w-full py-2 px-3 hover:bg-zinc-50 font-medium text-xs transition flex items-center justify-center gap-2">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                        <span>Thiết lập vùng ROI</span>
+                    </button>
+                </div>
 
                 <!-- Countdown Banner replacing status-banner -->
                 <div class="countdown-banner state-normal" id="countdown-banner-${cam.id}">
@@ -1121,6 +1133,7 @@ function renderStationDetail(cam) {
     // Khởi tạo các thành phần
     initProductSelector(cam.id, cam.engine_id);
     renderSopChecklist(cam.id);
+    checkZoneStreamReady(cam.id);
     if (cam.id === 'machine_07') {
         loadStationDowntime(cam.id);
     }
@@ -1744,3 +1757,348 @@ socket.on('monitoring_status_changed', (data) => {
         updateMonitoringUI(data.camera_id, data.monitoring_enabled);
     }
 });
+
+// --- TRÌNH VẼ VÙNG ROI ĐỘNG TRONG DIALOG (LƯU THEO CAM + MÃ) ---
+const zoneModalState = {
+    camId: null,
+    productId: 'ALL',
+    zones: {},
+    activeZone: ''
+};
+
+async function checkZoneStreamReady(camId) {
+    const container = document.getElementById(`zone-draw-container-${camId}`);
+    const img = document.getElementById(`video-feed-${camId}`);
+    if (!container) return;
+
+    const showIfReady = async () => {
+        if (img && img.complete && img.naturalWidth > 0) {
+            container.classList.remove('hidden');
+            return true;
+        }
+        try {
+            const res = await fetch(`/api/station/${camId}/zones`);
+            const data = await res.json();
+            if (data.stream_ready) {
+                container.classList.remove('hidden');
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    };
+
+    if (img) {
+        img.addEventListener('load', () => container.classList.remove('hidden'));
+    }
+    if (!(await showIfReady())) {
+        const timer = setInterval(async () => {
+            if (!document.getElementById(`zone-draw-container-${camId}`)) {
+                clearInterval(timer);
+                return;
+            }
+            if (await showIfReady()) {
+                clearInterval(timer);
+            }
+        }, 2000);
+    }
+}
+
+function ensureZoneModal() {
+    let modal = document.getElementById('zone-editor-modal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'zone-editor-modal';
+    modal.className = 'hidden fixed inset-0 z-50 flex items-center justify-center p-4';
+    modal.style.backgroundColor = 'rgba(10, 10, 11, 0.72)';
+    modal.style.fontFamily = 'Inter, system-ui, -apple-system, sans-serif';
+    modal.innerHTML = `
+        <div style="background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 8px; max-width: 1024px; width: 100%;" class="flex flex-col overflow-hidden">
+            <div style="border-bottom: 1px solid #E4E4E7; background: #FFFFFF;" class="px-4 py-2.5 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span style="color: #09090B; letter-spacing: -0.02em;" class="font-semibold text-sm">Thiết lập vùng ROI</span>
+                    <span style="color: #E4E4E7;">/</span>
+                    <span id="zone-modal-cam-label" style="color: #71717A; font-variant-numeric: tabular-nums;" class="text-xs font-medium"></span>
+                    <span style="color: #E4E4E7;">·</span>
+                    <span id="zone-modal-product-label" style="color: #18181B; font-variant-numeric: tabular-nums;" class="text-xs font-medium"></span>
+                </div>
+                <button onclick="closeZoneEditorModal()" title="Đóng (Esc)" style="color: #71717A; border: 1px solid #E4E4E7; border-radius: 4px;" class="px-2 py-0.5 text-xs hover:bg-zinc-100 hover:text-zinc-900 transition flex items-center gap-1.5">
+                    <span>Esc</span>
+                </button>
+            </div>
+            <div style="background: #FAFAFA; border-bottom: 1px solid #E4E4E7;" class="px-4 py-2 flex flex-wrap items-center gap-2.5">
+                <label style="color: #71717A;" class="text-xs font-medium">Vùng</label>
+                <select id="zone-modal-select" onchange="onZoneModalSelectChange()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #09090B;" class="text-xs font-medium py-1 px-2.5 min-w-[170px] focus:outline-none focus:border-zinc-400"></select>
+                <span id="zone-modal-pt-count" style="color: #71717A; font-variant-numeric: tabular-nums; border: 1px solid #E4E4E7; border-radius: 4px; background: #FFFFFF;" class="text-xs px-2 py-0.5">0 điểm</span>
+                <span style="color: #71717A;" class="text-xs ml-1 hidden sm:inline">Chuột trái: Chấm điểm · Chuột phải: Hoàn tác</span>
+                <div class="flex items-center gap-1.5 ml-auto">
+                    <button onclick="refreshZoneSnapshot()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B;" class="px-2.5 py-1 hover:bg-zinc-100 text-xs font-medium transition">Chụp lại</button>
+                    <button onclick="clearCurrentModalZone()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #18181B;" class="px-2.5 py-1 hover:bg-zinc-100 text-xs font-medium transition">Vẽ lại</button>
+                    <button onclick="deleteModalZoneFromDB()" style="border: 1px solid #E4E4E7; border-radius: 6px; background: #FFFFFF; color: #B91C1C;" class="px-2.5 py-1 hover:bg-red-50 text-xs font-medium transition">Xóa DB</button>
+                    <button onclick="saveModalZonesToDB()" style="background: #047857; border: 1px solid #047857; border-radius: 6px; color: #FFFFFF;" class="px-3 py-1 hover:opacity-90 text-xs font-medium transition">Lưu vùng</button>
+                </div>
+            </div>
+            <div style="background: #0A0A0B; min-height: 360px;" class="p-4 flex items-center justify-center overflow-auto">
+                <div style="position: relative; display: inline-block; line-height: 0; border: 1px solid #27272A; border-radius: 4px; overflow: hidden;">
+                    <img id="zone-modal-img" alt="Camera Snapshot" style="max-width: 100%; max-height: 70vh; display: block; user-select: none;" draggable="false" />
+                    <canvas id="zone-modal-canvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    const canvas = document.getElementById('zone-modal-canvas');
+    const img = document.getElementById('zone-modal-img');
+    canvas.addEventListener('click', onZoneModalCanvasClick);
+    canvas.addEventListener('contextmenu', onZoneModalRightClick);
+    img.addEventListener('load', renderZoneModalCanvas);
+    window.addEventListener('resize', () => {
+        if (!modal.classList.contains('hidden')) renderZoneModalCanvas();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+            closeZoneEditorModal();
+        }
+    });
+
+    return modal;
+}
+
+async function openZoneEditorModal(camId) {
+    try {
+        const prodSelect = document.getElementById(`product-select-${camId}`);
+        const activeProd = prodSelect && prodSelect.value ? prodSelect.value : '';
+        const res = await fetch(`/api/station/${camId}/zones?product_id=${encodeURIComponent(activeProd)}`);
+        const data = await res.json();
+        const imgFeed = document.getElementById(`video-feed-${camId}`);
+        const hasImgFrame = imgFeed && imgFeed.complete && imgFeed.naturalWidth > 0;
+        if (!data.stream_ready && !hasImgFrame) {
+            alert('Chưa bắt được luồng camera hoặc video! Vui lòng đợi luồng hiển thị rồi mới vẽ vùng.');
+            return;
+        }
+
+        const modal = ensureZoneModal();
+        const select = document.getElementById('zone-modal-select');
+        const label = document.getElementById('zone-modal-cam-label');
+        const prodLabel = document.getElementById('zone-modal-product-label');
+
+        if (label) label.textContent = camId;
+        const resolvedProd = activeProd || data.product_id || 'ALL';
+        if (prodLabel) prodLabel.textContent = resolvedProd;
+
+        const zoneNames = data.zone_names || Object.keys(data.zones || {});
+        select.innerHTML = '';
+        zoneNames.forEach((zName) => {
+            const opt = document.createElement('option');
+            opt.value = zName;
+            opt.textContent = zName;
+            select.appendChild(opt);
+        });
+
+        zoneModalState.camId = camId;
+        zoneModalState.productId = resolvedProd;
+        zoneModalState.zones = {};
+        zoneModalState.activeZone = select.value || zoneNames[0] || '';
+
+        modal.classList.remove('hidden');
+        refreshZoneSnapshot();
+    } catch (err) {
+        console.error('Error opening zone modal:', err);
+        alert('Không thể mở trình vẽ vùng.');
+    }
+}
+
+function closeZoneEditorModal() {
+    const modal = document.getElementById('zone-editor-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function refreshZoneSnapshot() {
+    if (!zoneModalState.camId) return;
+    const img = document.getElementById('zone-modal-img');
+    if (img) {
+        img.src = `/api/station/${zoneModalState.camId}/snapshot?t=${Date.now()}`;
+    }
+}
+
+function onZoneModalSelectChange() {
+    const select = document.getElementById('zone-modal-select');
+    if (!select) return;
+    zoneModalState.activeZone = select.value;
+    renderZoneModalCanvas();
+}
+
+function onZoneModalCanvasClick(e) {
+    const canvas = document.getElementById('zone-modal-canvas');
+    if (!canvas || !zoneModalState.activeZone) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const xNorm = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const yNorm = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+    const zName = zoneModalState.activeZone;
+    if (!zoneModalState.zones[zName]) zoneModalState.zones[zName] = [];
+    zoneModalState.zones[zName].push([Number(xNorm.toFixed(4)), Number(yNorm.toFixed(4))]);
+    renderZoneModalCanvas();
+}
+
+function onZoneModalRightClick(e) {
+    e.preventDefault();
+    if (!zoneModalState.activeZone) return;
+    const pts = zoneModalState.zones[zoneModalState.activeZone];
+    if (pts && pts.length > 0) {
+        pts.pop();
+        renderZoneModalCanvas();
+    }
+}
+
+function clearCurrentModalZone() {
+    if (!zoneModalState.activeZone) return;
+    zoneModalState.zones[zoneModalState.activeZone] = [];
+    renderZoneModalCanvas();
+}
+
+function showZoneToast(message, type = 'success') {
+    let toast = document.getElementById('zone-toast-banner');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'zone-toast-banner';
+        toast.style.cssText = 'position: fixed; bottom: 20px; right: 20px; z-index: 9999; background: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 6px; padding: 10px 14px; font-family: Inter, system-ui, sans-serif; font-size: 13px; font-weight: 500; color: #09090B; display: flex; align-items: center; gap: 8px; transition: opacity 0.2s ease;';
+        document.body.appendChild(toast);
+    }
+    const isErr = type === 'error';
+    const iconColor = isErr ? '#B91C1C' : '#047857';
+    const iconSvg = isErr
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+    toast.innerHTML = `${iconSvg}<span>${message}</span>`;
+    toast.style.opacity = '1';
+    toast.style.display = 'flex';
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => { toast.style.display = 'none'; }, 200);
+    }, 3200);
+}
+
+function _getTargetProductScope() {
+    return zoneModalState.productId || 'ALL';
+}
+
+async function saveModalZonesToDB() {
+    const camId = zoneModalState.camId;
+    if (!camId) return;
+
+    const validZones = {};
+    for (const [k, pts] of Object.entries(zoneModalState.zones)) {
+        if (Array.isArray(pts) && pts.length >= 3) {
+            validZones[k] = pts;
+        }
+    }
+    if (Object.keys(validZones).length === 0) {
+        showZoneToast('Cần ít nhất 1 vùng có từ 3 điểm trở lên để lưu.', 'error');
+        return;
+    }
+
+    const targetProductId = _getTargetProductScope();
+    try {
+        const res = await fetch(`/api/station/${camId}/zones`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ zones: validZones, product_id: targetProductId })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showZoneToast(data.error || 'Lỗi khi lưu vùng.', 'error');
+            return;
+        }
+        const scopeLabel = targetProductId === 'ALL' ? `cam ${camId}` : `mã ${targetProductId}`;
+        showZoneToast(`Đã lưu ${data.saved_zones.length} vùng (${scopeLabel}) vào Database.`);
+        closeZoneEditorModal();
+    } catch (err) {
+        console.error('Save zones error:', err);
+        showZoneToast('Lỗi kết nối khi lưu vùng vào DB.', 'error');
+    }
+}
+
+async function deleteModalZoneFromDB() {
+    const camId = zoneModalState.camId;
+    const zName = zoneModalState.activeZone;
+    if (!camId || !zName) return;
+    const targetProductId = _getTargetProductScope();
+    if (!confirm(`Xóa vùng "${zName}" (${targetProductId}) khỏi Database của máy ${camId}?`)) return;
+
+    try {
+        const res = await fetch(`/api/station/${camId}/zones/${encodeURIComponent(zName)}?product_id=${encodeURIComponent(targetProductId)}`, {
+            method: 'DELETE'
+        });
+        if (res.ok) {
+            delete zoneModalState.zones[zName];
+            renderZoneModalCanvas();
+            showZoneToast(`Đã xóa vùng "${zName}" khỏi Database.`);
+        } else {
+            showZoneToast('Không thể xóa vùng khỏi DB.', 'error');
+        }
+    } catch (err) {
+        console.error('Delete zone error:', err);
+    }
+}
+
+function renderZoneModalCanvas() {
+    const canvas = document.getElementById('zone-modal-canvas');
+    const img = document.getElementById('zone-modal-img');
+    if (!canvas || !img) return;
+
+    const rect = img.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const ptCountEl = document.getElementById('zone-modal-pt-count');
+    if (ptCountEl) {
+        const activePts = zoneModalState.zones[zoneModalState.activeZone] || [];
+        ptCountEl.textContent = `${activePts.length} điểm`;
+    }
+
+    for (const [zName, pts] of Object.entries(zoneModalState.zones)) {
+        if (!Array.isArray(pts) || pts.length === 0) continue;
+        const isActive = zName === zoneModalState.activeZone;
+        const color = isActive ? '#10b981' : '#38bdf8';
+
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+            const px = p[0] * canvas.width;
+            const py = p[1] * canvas.height;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        });
+        if (pts.length >= 3) ctx.closePath();
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isActive ? 2.5 : 1.5;
+        ctx.stroke();
+
+        if (pts.length >= 3) {
+            ctx.fillStyle = isActive ? 'rgba(16, 185, 129, 0.25)' : 'rgba(56, 189, 248, 0.12)';
+            ctx.fill();
+        }
+
+        pts.forEach((p) => {
+            ctx.beginPath();
+            ctx.arc(p[0] * canvas.width, p[1] * canvas.height, isActive ? 4 : 3, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        });
+
+        const labelX = pts[0][0] * canvas.width;
+        const labelY = Math.max(14, pts[0][1] * canvas.height - 6);
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillStyle = color;
+        ctx.fillText(zName, labelX, labelY);
+    }
+}

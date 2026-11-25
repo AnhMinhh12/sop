@@ -223,6 +223,19 @@ class Database:
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
 
+            # 8. sop_camera_zones — Vùng ROI vẽ trực tiếp trên UI theo máy + mã hàng
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS sop_camera_zones (
+                    id              INT AUTO_INCREMENT PRIMARY KEY,
+                    station_id      VARCHAR(64) NOT NULL,
+                    product_id      VARCHAR(128) NOT NULL DEFAULT 'ALL',
+                    zone_name       VARCHAR(64) NOT NULL,
+                    points_json     TEXT NOT NULL,
+                    updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY uq_station_product_zone (station_id, product_id, zone_name)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+
             # --- Indexes ---
             index_statements = [
                 "CREATE INDEX idx_sop_events_camera_time ON sop_events(camera_id, timestamp)",

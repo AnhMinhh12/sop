@@ -793,3 +793,197 @@ def get_station_sop(camera_id):
     except Exception as e:
         logger.error(f"Failed to load SOP file {sop_file}: {e}")
         return jsonify([])
+
+
+def _is_stream_ready(camera_id: str) -> bool:
+    """Kiểm tra máy đã bắt được luồng camera/video thực tế chưa."""
+    from app import external_frames
+    if camera_id in external_frames:
+        return True
+    proc = processors.get(camera_id)
+    if not proc:
+        return False
+    if getattr(proc, "current_raw_frame", None) is not None:
+        return True
+    if getattr(proc, "current_processed_frame", None) is not None:
+        return True
+    if hasattr(proc, "get_latest_frame") and proc.get_latest_frame() is not None:
+        return True
+    return False
+
+
+def _hot_reload_engine_zones(proc, zones_dict: dict) -> None:
+    """Cập nhật nóng zones và sorted_zones cho engine đang chạy một cách an toàn thread."""
+    import cv2
+    import numpy as np
+    if not proc or not getattr(proc, "engine", None):
+        return
+    clean_valid = {
+        k: v for k, v in zones_dict.items()
+        if isinstance(v, list) and len(v) >= 3
+    }
+    lock = getattr(proc, "_monitoring_lock", None)
+    if lock:
+        lock.acquire()
+    try:
+        engine = proc.engine
+        engine.zones = dict(clean_valid)
+        if hasattr(engine, "sorted_zones"):
+            sorted_z = []
+            for name, pts in engine.zones.items():
+                poly = np.array(pts, np.float32)
+                area = cv2.contourArea(poly)
+                sorted_z.append({"name": name, "pts": pts, "area": area})
+            sorted_z.sort(key=lambda x: x["area"])
+            engine.sorted_zones = sorted_z
+        if hasattr(proc, "sop_config") and isinstance(proc.sop_config, dict):
+            proc.sop_config["zones"] = dict(engine.zones)
+    finally:
+        if lock:
+            lock.release()
+
+
+@app.route('/api/station/<camera_id>/snapshot', methods=['GET'])
+def get_station_snapshot(camera_id):
+    """Lấy 1 ảnh tĩnh gốc (chưa vẽ vùng) từ luồng camera hoặc video."""
+    import cv2
+    from flask import Response
+    from app import external_frames
+
+    frame = None
+    if camera_id in external_frames:
+        frame = external_frames[camera_id].get("frame")
+    else:
+        proc = processors.get(camera_id)
+        if proc:
+            frame = getattr(proc, "current_raw_frame", None)
+            if frame is None and hasattr(proc, "stream") and proc.stream:
+                frame = proc.stream.get_frame()
+            if frame is None and hasattr(proc, "get_latest_frame"):
+                frame = proc.get_latest_frame()
+
+    if frame is None:
+        return jsonify({"error": "Chưa có frame từ camera hoặc video"}), 404
+
+    ok, buf = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    if not ok:
+        return jsonify({"error": "Lỗi mã hóa ảnh"}), 500
+
+    return Response(
+        buf.tobytes(),
+        mimetype='image/jpeg',
+        headers={'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0'}
+    )
+
+
+@app.route('/api/station/<camera_id>/zones', methods=['GET'])
+def get_station_zones(camera_id):
+    """Lấy danh sách vùng động từ config/steps + ưu tiên ghi đè từ DB (mã cụ thể > ALL)."""
+    from shared.db.queries import CameraZoneQueries
+    from projects.sop_monitoring.core.engines.loader import EngineLoader
+    import os
+
+    proc = processors.get(camera_id)
+    stream_ready = _is_stream_ready(camera_id)
+    product_id = request.args.get("product_id") or (getattr(proc.engine, "product_id", None) if proc and getattr(proc, "engine", None) else None)
+
+    sop_config = getattr(proc, "sop_config", None) if proc else None
+    if not sop_config:
+        config = ConfigLoader.load_config()
+        camera = next((c for c in config.get("cameras", []) if c['id'] == camera_id), None)
+        if camera and camera.get("sop_file") and os.path.exists(camera["sop_file"]):
+            try:
+                sop_def = ConfigLoader.load_yaml(camera["sop_file"])
+                sop_config = EngineLoader.resolve_zones_for_camera(sop_def, camera_id, product_id=product_id)
+            except Exception as e:
+                logger.warning(f"Could not resolve YAML zones for {camera_id}: {e}")
+
+    sop_config = sop_config or {}
+    current_zones = dict(sop_config.get("zones") or {})
+    if proc and getattr(proc, "engine", None) and getattr(proc.engine, "zones", None):
+        current_zones.update(proc.engine.zones)
+
+    zone_names = list(current_zones.keys())
+    for step in sop_config.get("steps", []):
+        for key in ("required_zone", "source_zone", "target_zone"):
+            z = step.get(key)
+            if z and z not in zone_names:
+                zone_names.append(z)
+
+    db_zones = CameraZoneQueries.get_zones(camera_id, product_id=product_id)
+    if db_zones:
+        current_zones.update(db_zones)
+        for z in db_zones.keys():
+            if z not in zone_names:
+                zone_names.append(z)
+
+    return jsonify({
+        "camera_id": camera_id,
+        "product_id": product_id or "ALL",
+        "stream_ready": stream_ready,
+        "zone_names": zone_names,
+        "zones": current_zones,
+        "db_zones": db_zones
+    })
+
+
+@app.route('/api/station/<camera_id>/zones', methods=['POST'])
+def save_station_zones(camera_id):
+    """Lưu các vùng đã vẽ vào DB theo (camera_id, product_id) và hot-reload vào Engine."""
+    from shared.db.queries import CameraZoneQueries
+
+    if not _is_stream_ready(camera_id):
+        return jsonify({"error": "Chưa bắt được luồng camera hoặc video, không thể lưu vùng!"}), 400
+
+    data = request.get_json(silent=True) or {}
+    zones = data.get("zones", {})
+    product_id = str(data.get("product_id") or "ALL").strip()
+    if not isinstance(zones, dict) or not zones:
+        return jsonify({"error": "Dữ liệu vùng không hợp lệ"}), 400
+
+    clean_zones = {}
+    for z_name, pts in zones.items():
+        if isinstance(pts, list) and len(pts) >= 3:
+            clean_zones[str(z_name).strip()] = [
+                [round(float(p[0]), 4), round(float(p[1]), 4)] for p in pts
+            ]
+
+    if not clean_zones:
+        return jsonify({"error": "Mỗi vùng cần ít nhất 3 điểm"}), 400
+
+    ok = CameraZoneQueries.save_zones(camera_id, clean_zones, product_id=product_id)
+    if not ok:
+        return jsonify({"error": "Lỗi lưu vùng vào Database"}), 500
+
+    proc = processors.get(camera_id)
+    if proc and getattr(proc, "engine", None):
+        merged = dict(getattr(proc.engine, "zones", {}) or {})
+        merged.update(clean_zones)
+        _hot_reload_engine_zones(proc, merged)
+
+    return jsonify({"status": "ok", "product_id": product_id, "saved_zones": list(clean_zones.keys())})
+
+
+@app.route('/api/station/<camera_id>/zones/<zone_name>', methods=['DELETE'])
+def delete_station_zone(camera_id, zone_name):
+    """Xóa một vùng khỏi DB và khôi phục tọa độ mặc định từ YAML cho Engine."""
+    from shared.db.queries import CameraZoneQueries
+    from projects.sop_monitoring.core.engines.loader import EngineLoader
+    import os
+
+    product_id = str(request.args.get("product_id") or "ALL").strip()
+    ok = CameraZoneQueries.delete_zone(camera_id, zone_name, product_id=product_id)
+    if not ok:
+        return jsonify({"error": "Không thể xóa vùng"}), 500
+
+    proc = processors.get(camera_id)
+    if proc and getattr(proc, "engine", None):
+        cur_pid = getattr(proc.engine, "product_id", None)
+        config = ConfigLoader.load_config()
+        camera = next((c for c in config.get("cameras", []) if c['id'] == camera_id), None)
+        if camera and camera.get("sop_file") and os.path.exists(camera["sop_file"]):
+            sop_def = ConfigLoader.load_yaml(camera["sop_file"])
+            resolved = EngineLoader.resolve_zones_for_camera(sop_def, camera_id, product_id=cur_pid)
+            _hot_reload_engine_zones(proc, resolved.get("zones", {}))
+
+    return jsonify({"status": "ok", "deleted": zone_name, "product_id": product_id})

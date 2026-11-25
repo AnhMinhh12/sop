@@ -3,14 +3,6 @@ station_name: "Station 04 - Máy 4 (639957)"
 
 # ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS)
 zones:
-  # # Khuôn dập / đúc (ở góc dưới bên phải màn hình)
-  # mold: [[0.466, 0.589], [0.581, 0.358], [0.78, 0.589], [0.659, 0.872]]
-  # # Bàn giữa (hộp chứa terminal ở giữa)
-  # middle_table: [[0.358, 0.578], [0.516, 0.306], [0.436, 0.217], [0.275, 0.45]]
-  # # Nút bấm bên trái
-  # button_left: [[0.506, 0.353], [0.602, 0.283], [0.559, 0.236], [0.486, 0.278]]
-  # # Nút bấm bên phải
-  # button_right: [[0.334, 0.678], [0.27, 0.656], [0.22, 0.831], [0.295, 0.858]]
 
 # Khuôn dập / mâm xoay (ở góc dưới bên phải màn hình)
   mold: [[0.37, 0.628], [0.534, 0.325], [0.722, 0.558], [0.588, 0.944]]
