@@ -230,6 +230,9 @@ def get_cameras():
         if processor and getattr(processor, 'engine', None):
             active_product = getattr(processor.engine, 'product_id', None)
             total_products = getattr(processor.engine, 'total_products', 0)
+            if active_product:
+                item['engine_id'] = active_product
+                item['active_product'] = active_product
         else:
             active_product = camera.get("engine_id")
             try:

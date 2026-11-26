@@ -117,7 +117,33 @@ class EngineLoader:
 
     @staticmethod
     def create_engine(product_id: str, config: Dict[str, Any], camera_id: str = None) -> BaseEngine:
-        """Khởi tạo một instance của engine với zones tự động chọn theo camera và mã hàng."""
+        """Khởi tạo một instance của engine với zones và product_id chính xác theo mã hàng."""
         resolved_config = EngineLoader.resolve_zones_for_camera(config, camera_id, product_id=product_id)
+        if isinstance(resolved_config, dict):
+            resolved_config["product_id"] = product_id
         engine_class = EngineLoader.get_engine_class(product_id)
-        return engine_class(resolved_config)
+        engine = engine_class(resolved_config)
+
+        # Ghi đè product_id thực tế được chọn (tránh giữ tên alias cứng như TFF4040, TK_1A00-V0022, K1B...)
+        old_pid = getattr(engine, "product_id", None)
+        engine.product_id = product_id
+        if hasattr(engine, "turntable_counter") and engine.turntable_counter is not None:
+            engine.turntable_counter.product_id = product_id
+
+        # Nếu product_id thực tế khác với tên alias mặc định của class -> load lại total_products đúng theo mã này
+        if old_pid != product_id and getattr(engine, "station_id", None):
+            try:
+                import time
+                from shared.db.queries import EventQueries
+                today_str = time.strftime('%Y-%m-%d')
+                db_summary = EventQueries.get_daily_summary(
+                    today_str, camera_id=engine.station_id, product_id=product_id
+                )
+                real_total = int(db_summary.get("total_products", 0))
+                engine.total_products = real_total
+                if hasattr(engine, "turntable_counter") and engine.turntable_counter is not None:
+                    engine.turntable_counter.total_products = real_total
+            except Exception as e:
+                logger.warning(f"EngineLoader: Could not reload total_products for {product_id}: {e}")
+
+        return engine

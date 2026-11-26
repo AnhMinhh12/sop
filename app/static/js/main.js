@@ -1131,7 +1131,7 @@ function renderStationDetail(cam) {
     `;
     
     // Khởi tạo các thành phần
-    initProductSelector(cam.id, cam.engine_id);
+    initProductSelector(cam.id, cam.active_product || cam.engine_id);
     renderSopChecklist(cam.id);
     checkZoneStreamReady(cam.id);
     if (cam.id === 'machine_07') {
@@ -1259,13 +1259,24 @@ async function initProductSelector(cameraId, currentProductId) {
         const products = await response.json();
         
         select.innerHTML = '';
+        let foundCurrent = false;
         products.forEach(p => {
             const opt = document.createElement('option');
             opt.value = p.id;
             opt.textContent = p.name;
-            if (p.id === currentProductId) opt.selected = true;
+            if (p.id === currentProductId) {
+                opt.selected = true;
+                foundCurrent = true;
+            }
             select.appendChild(opt);
         });
+        if (currentProductId && !foundCurrent) {
+            const opt = document.createElement('option');
+            opt.value = currentProductId;
+            opt.textContent = currentProductId;
+            opt.selected = true;
+            select.insertBefore(opt, select.firstChild);
+        }
 
         // Cập nhật sản lượng ban đầu theo mã sản phẩm đang chọn
         const initialProd = select.value || currentProductId;
