@@ -680,10 +680,12 @@ class ProductEngine(BaseEngine):
             else:
                 self._zone_last_seen[target]["left"] = 0.0
 
-            # Điều kiện hoàn thành: Đã từng thò vào khuôn và hiện tại ĐÃ RÚT RA HẲN
+            # Điều kiện hoàn thành: Đã từng thò vào khuôn, ĐÃ RÚT RA HẲN và KHÔNG CÒN SP trên khuôn
             if not self.robot_entered_zone.get(target, False):
                 return False
             if actor_in_zone:
+                return False
+            if self._has_finished_product_in_zone(target):
                 return False
 
             return True

@@ -47,7 +47,7 @@ class ProductEngine(BaseKOREngine):
             return super()._check_step_logic(step, now, update_status, centroid_only)
 
         mold_zone = step["required_zone"]
-        product_in_mold = self._is_object_in_zone(self.last_products, mold_zone)
+        product_in_mold = self._has_finished_product_in_zone(mold_zone)
         hand_in_mold = any(
             self._is_in_zone(side, mold_zone, centroid_only=centroid_only)
             for side in ("left", "right")

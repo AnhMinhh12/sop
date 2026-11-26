@@ -572,7 +572,12 @@ class ProductEngine(BaseEngine):
                     return self._is_in_zone("left", target, centroid_only=centroid_only) and                            self._is_in_zone("right", target, centroid_only=centroid_only)
                 return any_in
                 
-            return self.hit_count >= count_needed
+            if self.hit_count < count_needed:
+                return False
+            if step.get("step_order") == 1 and target == "mold":
+                if self._has_finished_product_in_zone(target):
+                    return False
+            return True
             
         elif logic == "dual_task":
             l_zone, r_zone = step.get("left_zone"), step.get("right_zone")
