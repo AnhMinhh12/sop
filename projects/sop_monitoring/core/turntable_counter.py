@@ -67,6 +67,7 @@ class TurntableCounter:
         self.spin_gap_frames = 0
         self.peak_motion = 0
         self.last_count_time = 0.0
+        self.last_spin_confirmed_time = 0.0
         self.last_motion_score = 0
         self.last_popup_score = 0
         self.is_moving = False
@@ -260,6 +261,8 @@ class TurntableCounter:
                     self.spin_frames += 1
                     self.spin_gap_frames = 0
                     self.peak_motion = max(self.peak_motion, motion_score)
+                    if self.spin_frames >= 2:
+                        self.last_spin_confirmed_time = max(self.last_spin_confirmed_time, curr_time)
 
                     if spin_elapsed > self.max_allowed_spin_sec:
                         self.state = 'ERROR_SPIN_ANOMALY'
@@ -362,6 +365,12 @@ class TurntableCounter:
         ev = self.pending_product_event
         self.pending_product_event = None
         return ev
+
+    def has_spun_since(self, since_time: float) -> bool:
+        """Kiểm tra mâm xoay đã thực sự quay (ít nhất 2 frames chuyển động) kể từ thời điểm since_time chưa."""
+        if since_time <= 0.0:
+            return self.state in ('SPINNING', 'WAIT_MOLD_PRODUCTS') or self.last_spin_confirmed_time > 0.0
+        return self.last_spin_confirmed_time >= since_time
 
     def get_status(self) -> Dict[str, Any]:
         return {

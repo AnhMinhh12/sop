@@ -590,7 +590,9 @@ class ProductEngine(BaseEngine):
             if normal_match or swapped_match:
                 self.both_buttons_pressed = True
                 self.turntable_counter.trigger_button_pressed(now)
-                return True
+                return self._confirm_button_with_turntable_spin(
+                    now, True, self.turntable_counter.has_spun_since(self.step_start_time)
+                )
 
             return False
 
