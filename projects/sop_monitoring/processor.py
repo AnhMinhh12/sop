@@ -231,6 +231,8 @@ class FrameProcessor:
                             self.engine.update_turntable_motion(frame, loop_start)
 
                     self.latest_status = self.engine.update(hands_data, self._cached_products, self._cached_robots)
+                    if isinstance(self.latest_status, dict) and not self.latest_status.get("product_id"):
+                        self.latest_status["product_id"] = getattr(self.engine, "product_id", None)
             
                     # 4. Check Violation
                     violation = self.violation_detector.analyze(self.latest_status)
