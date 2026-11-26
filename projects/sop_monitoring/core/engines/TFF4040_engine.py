@@ -720,14 +720,20 @@ class ProductEngine(BaseEngine):
                 return any(self._is_in_zone(side, target, centroid_only=centroid_only, shrink_factor=shrink_factor) for side in ["left", "right"])
 
             if mode == "both":
-                return self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
+                matched = self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
             elif mode == "nearest_2":
                 nearest = self._select_nearest_hands(self.last_hands, "work_area", n=2)
-                return any(self._zone_triggered[target].get(s, False) for s in nearest)
+                matched = any(self._zone_triggered[target].get(s, False) for s in nearest)
             elif mode == "any":
-                return self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
+                matched = self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
             else:
-                return self._zone_triggered[target].get(mode, False)
+                matched = self._zone_triggered[target].get(mode, False)
+
+            if matched and target in ["button_right", "button_left"]:
+                return self._confirm_button_with_turntable_spin(
+                    now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time
+                )
+            return matched
                 
         elif logic == "stay_in_zone":
             target = step.get("required_zone")
@@ -1070,6 +1076,8 @@ class ProductEngine(BaseEngine):
                     self.turntable_spin_frames += 1
                     self.turntable_spin_gap_frames = 0
                     self.turntable_peak_motion = max(getattr(self, 'turntable_peak_motion', 0), motion_score)
+                    if self.turntable_spin_frames >= 2:
+                        self.last_spin_confirmed_time = max(getattr(self, 'last_spin_confirmed_time', 0.0), curr_time)
 
                     # CHỐT AN TOÀN: Nếu xoay quá 5.5s liên tục = kẹt mâm / lỗi cơ khí
                     if spin_elapsed > self.max_allowed_spin_duration:

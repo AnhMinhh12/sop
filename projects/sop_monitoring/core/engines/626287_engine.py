@@ -498,6 +498,9 @@ class ProductEngine(BaseEngine):
             if matched and target in ["button_right", "button_left"]:
                 self.button_pressed = True
                 self.turntable_counter.trigger_button_pressed(now)
+                return self._confirm_button_with_turntable_spin(
+                    now, True, self.turntable_counter.has_spun_since(self.step_start_time)
+                )
 
             return matched
                 

@@ -889,7 +889,14 @@ class ProductEngine(BaseEngine):
                     self.both_buttons_pressed = True
                     self.both_buttons_pressed_time = now
                     self.log_debug(f"[DUAL BUTTON TRIGGERED] l_time={last_l:.2f}, r_time={last_r:.2f}, diff={abs(last_l-last_r):.2f}s", self.product_id)
-                    return True
+                    return self._confirm_button_with_turntable_spin(
+                        now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time
+                    )
+
+            if getattr(self, "_button_triggered_at", 0.0) > 0.0:
+                return self._confirm_button_with_turntable_spin(
+                    now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time
+                )
 
             return False
         return False
@@ -1101,6 +1108,8 @@ class ProductEngine(BaseEngine):
                     self.turntable_spin_frames += 1
                     self.turntable_spin_gap_frames = 0
                     self.turntable_peak_motion = max(getattr(self, 'turntable_peak_motion', 0), motion_score)
+                    if self.turntable_spin_frames >= 2:
+                        self.last_spin_confirmed_time = max(getattr(self, 'last_spin_confirmed_time', 0.0), curr_time)
 
                     # CHỐT AN TOÀN: Nếu xoay quá 5.5s liên tục = kẹt mâm / lỗi cơ khí
                     if spin_elapsed > self.max_allowed_spin_duration:

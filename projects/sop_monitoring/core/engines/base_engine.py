@@ -119,6 +119,52 @@ class BaseEngine(ABC):
             return False
         return self._is_object_in_zone(finished, zone_name, centroid_only=False)
 
+    def _confirm_button_with_turntable_spin(
+        self,
+        now: float,
+        buttons_matched: bool,
+        spin_confirmed: bool,
+        spin_timeout: float = 3.0
+    ) -> bool:
+        """
+        Chỉ hoàn thành bước ấn nút xanh (1 nút hoặc 2 nút) khi đã ấn nút VÀ mâm xoay thực sự quay.
+        Nếu ấn nút / khua tay qua nhầm mà mâm không quay sau spin_timeout -> tự hủy để bắt ấn lại.
+        """
+        step_ref = getattr(self, "step_start_time", 0.0)
+        if getattr(self, "_button_step_ref_time", None) != step_ref:
+            self._button_step_ref_time = step_ref
+            self._button_triggered_at = 0.0
+
+        if not buttons_matched:
+            return False
+
+        if getattr(self, "_button_triggered_at", 0.0) == 0.0:
+            self._button_triggered_at = now
+
+        if spin_confirmed:
+            return True
+
+        if (now - self._button_triggered_at) > spin_timeout:
+            self._button_triggered_at = 0.0
+            if hasattr(self, "button_pressed"):
+                self.button_pressed = False
+            if hasattr(self, "both_buttons_pressed"):
+                self.both_buttons_pressed = False
+            if hasattr(self, "_zone_triggered") and isinstance(self._zone_triggered, dict):
+                for z in ("button_left", "button_right"):
+                    if z in self._zone_triggered:
+                        self._zone_triggered[z] = {"left": False, "right": False}
+            if hasattr(self, "last_trigger_states") and isinstance(self.last_trigger_states, dict):
+                for k in (
+                    "dual_left_in_l", "dual_right_in_r",
+                    "dual_right_in_l", "dual_left_in_r",
+                    "last_btn_l_time", "last_btn_r_time",
+                ):
+                    self.last_trigger_states.pop(k, None)
+            if hasattr(self, "_buttons_since"):
+                self._buttons_since = None
+        return False
+
     def _check_bbox_polygon_intersection(self, bbox: List[float], poly_pts: List[List[float]], 
                                          centroid: List[float], w: int, h: int, 
                                          centroid_only: bool = False) -> bool:

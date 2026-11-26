@@ -87,8 +87,19 @@ class ProductEngine(_BaseProductEngine):
                 return simultaneous
             if not simultaneous:
                 self._buttons_since = None
+                if getattr(self, "_button_triggered_at", 0.0) > 0.0:
+                    return self._confirm_button_with_turntable_spin(
+                        now, True, self.turntable_counter.has_spun_since(self.step_start_time)
+                    )
                 return False
             if self._buttons_since is None:
                 self._buttons_since = now
-            return now - self._buttons_since >= step.get("min_dwell_sec", 0.2)
+            btn_ready = (now - self._buttons_since) >= step.get("min_dwell_sec", 0.2)
+            if btn_ready:
+                self.both_buttons_pressed = True
+                self.turntable_counter.trigger_button_pressed(now)
+                return self._confirm_button_with_turntable_spin(
+                    now, True, self.turntable_counter.has_spun_since(self.step_start_time)
+                )
+            return False
         return super()._check_step_logic(step, now, update_status, centroid_only)
