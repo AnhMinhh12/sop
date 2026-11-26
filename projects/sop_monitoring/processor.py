@@ -102,7 +102,8 @@ class FrameProcessor:
         self.last_step_idx = -1
         self._cached_hands = []
         self._cached_products = []
-        self._cached_robots = []  # Robot arm detections (class=robot)
+        self._cached_robots = []  # Robot arm detections (chỉ dùng cho Máy 7)
+        self.is_machine_07 = str(self.cam_id).strip().lower() in ["machine_07", "station_07", "07", "7"]
         self._last_hands_update_time = 0.0
         self.thread = None
 
@@ -204,7 +205,7 @@ class FrameProcessor:
                             self._cached_products = valid_prods
                         else:
                             self._cached_products = raw_products
-                        self._cached_robots = [d for d in detections if d.get("class") == "robot"]
+                        self._cached_robots = [d for d in detections if d.get("class") == "robot"] if self.is_machine_07 else []
                 
                         # 1. Lọc tay ngoài vùng làm việc bằng Dynamic ROI
                         filtered_dets = self._filter_detections_by_roi(hand_dets)

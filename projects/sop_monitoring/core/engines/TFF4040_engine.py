@@ -15,6 +15,7 @@ class ProductEngine(BaseEngine):
     """
     def __init__(self, sop_config: Dict[str, Any]):
         self.station_id = sop_config.get("station_id")
+        self.has_robot = str(self.station_id or "").strip().lower() in ["machine_07", "station_07", "07", "7"]
         self.zones = sop_config.get("zones", {})
         self.sop_steps = sop_config.get("steps", [])
         self.config = sop_config.get("config", {"w": 640, "h": 480})
@@ -137,7 +138,7 @@ class ProductEngine(BaseEngine):
             self.log_debug('[MIDNIGHT RESET] Da reset san luong sang ngay moi: ' + today, self.product_id)
         self.last_hands = hands_data
         self.last_products = products_data if products_data is not None else []
-        self.last_robots = robot_data if robot_data is not None else []
+        self.last_robots = (robot_data if robot_data is not None else []) if self.has_robot else []
 
         # Nếu có cờ chờ khởi động lại từ Robot ở frame trước
         if getattr(self, "pending_robot_restart", False):
@@ -296,10 +297,10 @@ class ProductEngine(BaseEngine):
         self.last_update_time = now
         self.hand_dist = self._get_hand_distance()
 
-        # Kiểm tra điều kiện dừng máy (Mã TFF4040 - Máy 7):
+        # Kiểm tra điều kiện dừng máy (chỉ áp dụng cho Máy 7 có Robot):
         # Khi đang ở Bước 1 (robot lấy 2 SP) hoặc đang chờ bắt đầu chu kỳ (waiting_for_start)
         # hoặc đang ở trạng thái lỗi chờ Robot vào bắt đầu lại (mặc định > 5 phút = 300s)
-        if self.current_step_idx == 0 or self.waiting_for_start or self.is_failed:
+        if self.has_robot and (self.current_step_idx == 0 or self.waiting_for_start or self.is_failed):
             if self.step_1_wait_start_time == 0.0:
                 self.step_1_wait_start_time = now
             step_1_wait_elapsed = now - self.step_1_wait_start_time
@@ -326,8 +327,27 @@ class ProductEngine(BaseEngine):
                 self.reset(now=now)
 
         if self.is_failed:
-            # Khi đang bị lỗi, chỉ cho phép Robot vào khuôn tự động reset (đã xử lý ở phần check robot).
-            # Tay công nhân quay lại bước 1 không được tính để reset chu kỳ.
+            if not self.has_robot:
+                step_1_zones = self._get_all_zones_for_step(self.sop_steps[0]) if self.sop_steps else []
+                is_in_s1_zone_sustained = False
+                for side in ["left", "right"]:
+                    for z in step_1_zones:
+                        if self._is_in_zone(side, z):
+                            entry = self.hand_states[side]["entry_time"] if self.hand_states[side]["zone"] == z else now
+                            if now - entry >= 0.2:
+                                is_in_s1_zone_sustained = True
+                                break
+                    if is_in_s1_zone_sustained:
+                        break
+                if is_in_s1_zone_sustained:
+                    self.log_debug("Tay công nhân quay lại Bước 1 khi đang lỗi (máy không có robot). Tự động reset chu kỳ mới.", self.product_id)
+                    self.reset(now=now)
+                    self.cycle_count += 1
+                    self.waiting_for_start = False
+                    self.cycle_start_time = now
+                    self.start_zone_entry_time = 0.0
+                    return self._get_status_result(active_zones, "processing")
+            # Khi đang bị lỗi trên Máy 7, chờ Robot vào khuôn tự động reset (đã xử lý ở phần check robot).
             return self._get_status_result(active_zones, "violation", violation_type=self.violation_type)
 
         if self.current_step_idx < len(self.sop_steps):
