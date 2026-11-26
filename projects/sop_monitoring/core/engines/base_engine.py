@@ -108,6 +108,17 @@ class BaseEngine(ABC):
                 return True
         return False
 
+    def _has_finished_product_in_zone(self, zone_name: str) -> bool:
+        """Kiểm tra trong vùng có còn sản phẩm thành phẩm (product / sp) hay không."""
+        products = getattr(self, "last_products", None) or []
+        finished = [
+            p for p in products
+            if str(p.get("class", "product")).lower() in ("product", "sp")
+        ]
+        if not finished:
+            return False
+        return self._is_object_in_zone(finished, zone_name, centroid_only=False)
+
     def _check_bbox_polygon_intersection(self, bbox: List[float], poly_pts: List[List[float]], 
                                          centroid: List[float], w: int, h: int, 
                                          centroid_only: bool = False) -> bool:

@@ -492,11 +492,17 @@ class ProductEngine(BaseEngine):
                 return any(self._is_in_zone(side, target, centroid_only=centroid_only) for side in ["left", "right"])
                 
             if mode == "both":
-                return self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
+                matched = self._zone_triggered[target]["left"] and self._zone_triggered[target]["right"]
             elif mode == "any":
-                return self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
+                matched = self._zone_triggered[target]["left"] or self._zone_triggered[target]["right"]
             else:
-                return self._zone_triggered[target].get(mode, False)
+                matched = self._zone_triggered[target].get(mode, False)
+
+            if matched and step.get("step_order") == 1 and target == "mold":
+                if self._has_finished_product_in_zone(target):
+                    return False
+
+            return matched
 
         elif logic == "multi_trigger":
             target = step.get("required_zone")

@@ -461,6 +461,10 @@ class ProductEngine(BaseEngine):
             else:
                 matched = self._zone_triggered[target].get(mode, False)
 
+            if matched and step.get("step_order") == 1 and target == "mold":
+                if self._has_finished_product_in_zone(target):
+                    return False
+
             if matched and target in ["button_right", "button_left"]:
                 self.button_pressed = True
                 self.turntable_counter.trigger_button_pressed(now)
