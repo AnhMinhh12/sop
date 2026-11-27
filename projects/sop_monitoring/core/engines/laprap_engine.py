@@ -529,6 +529,22 @@ class ProductEngine(BaseEngine):
         cy = ((box[1] + box[3]) / 2.0) / float(h)
         return self._is_point_in_zone((cx, cy), zone_name)
 
+    def _is_part_in_lay_zone(self, box: Optional[List[float]], w: int, h: int) -> bool:
+        """Kiểm tra phôi có đang nằm trong hoặc vừa rút khỏi mép vung_lay (kể cả rìa khay nhô ra)."""
+        if not box:
+            return False
+        if self._is_box_in_zone(box, "vung_lay", w, h):
+            return True
+        pts = self.zones.get("vung_lay")
+        if not pts:
+            return False
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        min_x, min_y, max_y = min(xs), min(ys), max(ys)
+        x2 = box[2] / float(w)
+        cy = ((box[1] + box[3]) / 2.0) / float(h)
+        return (x2 >= min_x - 0.03) and (min_y - 0.05 <= cy <= max_y)
+
     def _is_part_in_cat_zone(self, box: Optional[List[float]], w: int, h: int) -> bool:
         """Kiểm tra sản phẩm đã đưa vào vùng cất (bao gồm ngăn trên cùng sát mép trên vung_cat)."""
         if not box:
@@ -668,7 +684,7 @@ class ProductEngine(BaseEngine):
         # 3. Kiểm tra tương tác với 2 vùng ROI
         hand_in_lay = self._is_hand_in_zone(hands_data, "vung_lay", w_frame, h_frame)
         hand_in_cat = self._is_hand_in_zone(hands_data, "vung_cat", w_frame, h_frame)
-        part_in_lay = self._is_box_in_zone(part_hand_box, "vung_lay", w_frame, h_frame)
+        part_in_lay = self._is_part_in_lay_zone(part_hand_box, w_frame, h_frame)
         part_in_cat = self._is_part_in_cat_zone(part_hand_box, w_frame, h_frame)
 
         self.in_vung_lay = hand_in_lay or part_in_lay
@@ -787,14 +803,16 @@ class ProductEngine(BaseEngine):
                     self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang cất khay trái - Chờ buông 2 tay..."
 
             # TRƯỜNG HỢP 2: Bắt đầu chu kỳ mới từ IDLE / COMPLETED / VIOLATION
-            # Cho phép phôi mới (<= 2 ốc) đang cầm di chuyển HOẶC mọi phôi lấy từ vung_lay (kể cả đã lắp sẵn ốc)
-            elif self.state in ["IDLE", "COMPLETED", "VIOLATION"] and self.part_present_streak >= 2:
-                if self.in_vung_cat or self.entered_cat_zone or part_in_cat:
+            # Chỉ chặn nếu chính sản phẩm đang nằm trong vung_cat (không chặn chỉ vì tay khác/bóng tay ở vung_cat)
+            elif self.state in ["IDLE", "COMPLETED", "VIOLATION"] and (
+                self.part_present_streak >= 2 or (part_in_lay and has_hand_holding)
+            ):
+                if part_in_cat or self.entered_cat_zone:
                     self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
                 else:
                     is_fresh_part = (visible_screws <= 2)
-                    is_from_lay_zone = (self.in_vung_lay or (now - self.last_seen_lay_time < 3.0))
-                    is_active_holding = (is_moving and has_hand_holding)
+                    is_from_lay_zone = (self.in_vung_lay or (now - self.last_seen_lay_time < 5.0))
+                    is_active_holding = (has_hand_holding and (is_moving or self.part_present_streak >= 3))
 
                     if is_from_lay_zone or (is_fresh_part and is_active_holding):
                         self.state = "ASSEMBLING"
@@ -856,7 +874,9 @@ class ProductEngine(BaseEngine):
             # --- TRƯỜNG HỢP VẮNG BÓNG CHI TIẾT TRÊN TAY (ABSENT) ---
             if self.part_absent_start == 0.0:
                 self.part_absent_start = now
-            self.part_present_streak = 0
+            # Giữ streak nếu chỉ mất nhận diện thoáng qua <= 0.35s để không rớt nhịp lấy phôi
+            if self.last_seen_part_time == 0.0 or (now - self.last_seen_part_time > 0.35):
+                self.part_present_streak = 0
             self.last_screws_on_part = []
             self.loose_pile_detected = False
 
@@ -899,10 +919,10 @@ class ProductEngine(BaseEngine):
             elif self.state == "ASSEMBLING" and self.has_completed_screws:
                 self.status_msg = f"Chu kỳ #{self.cycle_count}: Đủ 8 ốc - Đóng nẹp & Đưa sang khay trái"
 
-            # TRƯỜNG HỢP D: 0 ỐC: Vắng bóng 1.5s -> Reset IDLE (không tính lỗi NG)
+            # TRƯỜNG HỢP D: 0 ỐC: Vắng bóng >= 3.5s -> Reset IDLE (tránh mất bước lấy phôi khi xoay phôi/với ốc)
             elif self.state == "ASSEMBLING" and sum(self.slots) == 0:
-                if now - self.last_seen_part_time >= 1.5:
-                    self._finalize_empty_drop(now, "0 screws absent >= 1.5s.")
+                if now - self.last_seen_part_time >= 3.5:
+                    self._finalize_empty_drop(now, "0 screws absent >= 3.5s.")
 
             # TRƯỜNG HỢP E: 1-7 ỐC ĐANG LẮP MÀ TẠM DỪNG (NGOẢNH NÓI CHUYỆN, ĐẶT XUỐNG BÀN, LẤY ỐC):
             # TUYỆT ĐỐI KHÔNG BÁO LỖI (KHÔNG TÍNH NG), GIỮ NGUYÊN CHU KỲ VÀ SLOTS ĐỂ CÔNG NHÂN QUAY LẠI LẮP TIẾP!
@@ -925,9 +945,7 @@ class ProductEngine(BaseEngine):
                 self.banner_until = 0.0
                 self.last_result_banner = None
                 self._reset_slot_tracking()
-                self.entered_cat_zone = False
-                self.entered_cat_incomplete = False
-                self.cat_release_start = 0.0
+                self._reset_cat_tracking()
                 logger.info(
                     f"ProductEngine [laprap]: Cycle #{self.cycle_count} timeout with 0 screws -> reset to IDLE (NO NG)."
                 )
