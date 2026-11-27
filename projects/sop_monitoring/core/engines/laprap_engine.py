@@ -803,11 +803,12 @@ class ProductEngine(BaseEngine):
                     self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang cất khay trái - Chờ buông 2 tay..."
 
             # TRƯỜNG HỢP 2: Bắt đầu chu kỳ mới từ IDLE / COMPLETED / VIOLATION
-            # Chỉ chặn nếu chính sản phẩm đang nằm trong vung_cat (không chặn chỉ vì tay khác/bóng tay ở vung_cat)
+            # Chỉ chặn nếu chính sản phẩm đang nằm trong vung_cat; tránh khởi tạo chu kỳ ảo ngay sau khi vừa chốt xong ở vung_cat
             elif self.state in ["IDLE", "COMPLETED", "VIOLATION"] and (
                 self.part_present_streak >= 2 or (part_in_lay and has_hand_holding)
             ):
-                if part_in_cat or self.entered_cat_zone:
+                just_finished = (self.state in ["COMPLETED", "VIOLATION"]) and ((now - self.last_completed_time) < 0.8) and (not part_in_lay)
+                if part_in_cat or self.entered_cat_zone or just_finished:
                     self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
                 else:
                     is_fresh_part = (visible_screws <= 2)
