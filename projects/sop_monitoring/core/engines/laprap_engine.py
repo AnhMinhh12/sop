@@ -556,10 +556,10 @@ class ProductEngine(BaseEngine):
             return False
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
-        max_x, max_y = max(xs), max(ys)
+        max_x = max(xs)
         cx = ((box[0] + box[2]) / 2.0) / float(w)
         cy = ((box[1] + box[3]) / 2.0) / float(h)
-        return (cx <= max_x + 0.02) and (0.0 <= cy <= max_y)
+        return (cx <= max_x + 0.02) and (0.0 <= cy <= 1.0)
 
     def _reset_cat_tracking(self) -> None:
         """Xóa cờ bám vết khi đưa sản phẩm vào vùng cất."""
@@ -881,12 +881,15 @@ class ProductEngine(BaseEngine):
             self.last_screws_on_part = []
             self.loose_pile_detected = False
 
-            # Nếu vừa đưa phôi sang phía trái và part_hand khuất vào khay xanh trong khi tay ở vung_cat >= 0.25s -> đánh dấu đang cất
+            # Nếu vừa đưa phôi sang phía trái/vung_cat và thả tay cho vào khay hoặc trượt xuống thùng ở dưới -> đánh dấu đang cất
             if (
                 self.state == "ASSEMBLING"
                 and not (self.entered_cat_zone or self.entered_cat_incomplete or self.entered_cat_empty)
             ):
-                if hand_in_cat and (now - self.last_seen_part_time <= 1.5) and self.last_part_cx_norm < 0.60:
+                slid_to_bin = (self.last_part_cx_norm <= 0.38)
+                if (now - self.last_seen_part_time <= 1.5) and (
+                    (hand_in_cat and self.last_part_cx_norm < 0.60) or slid_to_bin
+                ):
                     if self.hand_cat_hold_start == 0.0:
                         self.hand_cat_hold_start = now
                     if now - self.hand_cat_hold_start >= 0.25:
