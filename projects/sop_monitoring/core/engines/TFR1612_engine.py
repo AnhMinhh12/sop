@@ -372,7 +372,7 @@ class ProductEngine(BaseEngine):
                 if is_in_current_area:
                     if self.start_zone_entry_time == 0:
                         self.start_zone_entry_time = now
-                    if now - self.start_zone_entry_time >= 0.3:
+                    if now - self.start_zone_entry_time >= 0.1:
                         self.waiting_for_start = False
                         self.cycle_start_time = now
                         self.cycle_count += 1
@@ -687,12 +687,11 @@ class ProductEngine(BaseEngine):
             else:
                 self._zone_last_seen[target]["left"] = 0.0
 
-            # Điều kiện hoàn thành: Đã từng thò vào khuôn, ĐÃ RÚT RA HẲN và KHÔNG CÒN SP trên khuôn
+            # Điều kiện hoàn thành: Đã từng thò vào khuôn và KHÔNG CÒN SP trên khuôn
+            # Fallback: nếu đã ở bước 1 >= 1.5s sau khi vào khuôn thì tự qua bước để tránh kẹt sang bước 2 do YOLO nhận nhầm SP
             if not self.robot_entered_zone.get(target, False):
                 return False
-            if actor_in_zone:
-                return False
-            if self._has_finished_product_in_zone(target):
+            if self._has_finished_product_in_zone(target) and (now - self.step_start_time < 0.5):
                 return False
 
             return True
@@ -849,6 +848,22 @@ class ProductEngine(BaseEngine):
                     return True
                 return False
 
+            if step.get("require_no_slides", False):
+                if self.hit_count < count_needed:
+                    return False
+                w, h = self.config.get("w", 640), self.config.get("h", 480)
+                return self.count_slides_in_mold(self.last_products, w, h) == 0
+
+            req_slides = int(step.get("require_slides", 0))
+            if req_slides > 0:
+                if self.hit_count < count_needed:
+                    return False
+                hand_still_in = any(self._is_in_zone(side, target) for side in ["left", "right"])
+                if hand_still_in:
+                    return False
+                w, h = self.config.get("w", 640), self.config.get("h", 480)
+                return self.count_slides_in_mold(self.last_products, w, h) >= req_slides
+
             return self.hit_count >= count_needed
             
         elif logic == "dual_task":
@@ -971,7 +986,13 @@ class ProductEngine(BaseEngine):
         if l_pos and r_pos: return np.sqrt((l_pos[0]-r_pos[0])**2 + (l_pos[1]-r_pos[1])**2)
         return -1.0
 
+    def count_slides_in_mold(self, products_data: Optional[List[Dict]], w: int, h: int) -> int:
+        return self._count_class_in_mold(products_data, w, h, ["slide", "slider"])
+
     def count_products_in_mold(self, products_data: Optional[List[Dict]], w: int, h: int) -> int:
+        return self._count_class_in_mold(products_data, w, h, ["product", "sp"])
+
+    def _count_class_in_mold(self, products_data: Optional[List[Dict]], w: int, h: int, valid_classes: List[str]) -> int:
         mold_pts = self.zones.get("mold")
         if not products_data or not mold_pts or len(mold_pts) < 3:
             return 0
@@ -979,7 +1000,7 @@ class ProductEngine(BaseEngine):
         count = 0
         for p in products_data:
             cls_name = str(p.get("class", "")).lower().strip()
-            if cls_name not in ["product", "sp"]:
+            if cls_name not in valid_classes:
                 continue
             centroid = p.get("centroid")
             if centroid:
@@ -1082,8 +1103,8 @@ class ProductEngine(BaseEngine):
                 self.turntable_state = 'IDLE'
 
             if self.turntable_state == 'IDLE':
-                # Bắt buộc phải có ấn nút xanh (button_right) và tay/robot KHÔNG kẹt trong khuôn
-                if hand_in_btn and not is_occupying_mold:
+                # Bắt buộc phải ấn cả 2 nút xanh (không chặn bởi tay chạm mép mold khi vươn tới nút)
+                if hand_in_btn:
                     self.turntable_state = 'TRIGGERED_WAIT_SPIN'
                     self.turntable_trigger_time = curr_time
                     self.turntable_spin_frames = 0

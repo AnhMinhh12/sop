@@ -28,36 +28,30 @@ steps:
     step_name: "Lấy 2 SP từ khuôn"
     logic: "robot_and_zone_absent"
     required_zone: "mold"
-    min_dwell_sec: 0.3
+    min_dwell_sec: 0.1
 
-  # Bước 2: Công nhân thò 2 tay vào lấy 2 slider từ khuôn ra bàn giữa
+  # Bước 2: Công nhân thò tay vào lấy 2 slider từ khuôn
   - step_order: 2
     step_name: "Tay lấy 2 Slider từ khuôn"
     logic: "multi_trigger"
     required_zone: "mold"
-    active_hand: "nearest_2"
-    required_count: 2
-    min_dwell_sec: 0.3
-
-  # Bước 3: Lắp terminal vào slider
-  - step_order: 3
-    step_name: "Lắp Terminal vào Slider"
-    logic: "stay_in_zone"
-    required_zone: "middle_table"
     active_hand: "any"
-    min_duration_sec: 1.5
+    required_count: 1
+    min_dwell_sec: 0.1
+    require_no_slides: true
 
-  # Bước 4: Đưa 2 slider vào khuôn
-  - step_order: 4
+  # Bước 3: Đưa 2 slider vào khuôn
+  - step_order: 3
     step_name: "Đưa 2 Slider vào khuôn"
     logic: "multi_trigger"
     required_zone: "mold"
-    active_hand: "nearest_2"
-    required_count: 2
+    active_hand: "any"
+    required_count: 1
     min_dwell_sec: 0.3
+    require_slides: 2
 
-  # Bước 5: 2 tay đồng thời bấm 2 nút xanh trái phải → hoàn thành 1 chu kì
-  - step_order: 5
+  # Bước 4: 2 tay đồng thời bấm 2 nút xanh trái phải → hoàn thành 1 chu kì
+  - step_order: 4
     step_name: "2 tay đồng thời bấm 2 nút"
     logic: "dual_task"
     left_zone: "button_left"
