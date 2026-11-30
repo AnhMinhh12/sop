@@ -101,7 +101,7 @@ class ProductEngine(BaseEngine):
         self.turntable_spin_gap_frames = 0
         self.turntable_peak_motion = 0
         self.turntable_last_count_time = 0.0
-        self.turntable_debounce_sec = 12.0
+        self.turntable_debounce_sec = 5.0
         self.max_allowed_spin_duration = 5.5  # Ngưỡng tối đa 1 lần xoay 180° (quá 5.5s liên tục = kẹt mâm / lỗi cơ khí)
         self.last_turntable_motion_score = 0
         self.is_turntable_moving = False
@@ -327,27 +327,26 @@ class ProductEngine(BaseEngine):
                 self.reset(now=now)
 
         if self.is_failed:
-            if not self.has_robot:
-                step_1_zones = self._get_all_zones_for_step(self.sop_steps[0]) if self.sop_steps else []
-                is_in_s1_zone_sustained = False
-                for side in ["left", "right"]:
-                    for z in step_1_zones:
-                        if self._is_in_zone(side, z):
-                            entry = self.hand_states[side]["entry_time"] if self.hand_states[side]["zone"] == z else now
-                            if now - entry >= 0.2:
-                                is_in_s1_zone_sustained = True
-                                break
-                    if is_in_s1_zone_sustained:
-                        break
+            step_1_zones = self._get_all_zones_for_step(self.sop_steps[0]) if self.sop_steps else []
+            is_in_s1_zone_sustained = False
+            for side in ["left", "right"]:
+                for z in step_1_zones:
+                    if self._is_in_zone(side, z):
+                        entry = self.hand_states[side]["entry_time"] if self.hand_states[side]["zone"] == z else now
+                        if now - entry >= 0.2:
+                            is_in_s1_zone_sustained = True
+                            break
                 if is_in_s1_zone_sustained:
-                    self.log_debug("Tay công nhân quay lại Bước 1 khi đang lỗi (máy không có robot). Tự động reset chu kỳ mới.", self.product_id)
-                    self.reset(now=now)
-                    self.cycle_count += 1
-                    self.waiting_for_start = False
-                    self.cycle_start_time = now
-                    self.start_zone_entry_time = 0.0
-                    return self._get_status_result(active_zones, "processing")
-            # Khi đang bị lỗi trên Máy 7, chờ Robot vào khuôn tự động reset (đã xử lý ở phần check robot).
+                    break
+            if is_in_s1_zone_sustained:
+                self.log_debug("Tay công nhân quay lại Bước 1 khi đang lỗi. Tự động reset chu kỳ mới.", self.product_id)
+                self.reset(now=now)
+                self.cycle_count += 1
+                self.waiting_for_start = False
+                self.cycle_start_time = now
+                self.start_zone_entry_time = 0.0
+                self.robot_entered_zone["mold"] = True
+                return self._get_status_result(active_zones, "processing")
             return self._get_status_result(active_zones, "violation", violation_type=self.violation_type)
 
         if self.current_step_idx < len(self.sop_steps):
@@ -682,12 +681,11 @@ class ProductEngine(BaseEngine):
             else:
                 self._zone_last_seen[target]["left"] = 0.0
 
-            # Điều kiện hoàn thành: Đã từng thò vào khuôn, ĐÃ RÚT RA HẲN và KHÔNG CÒN SP trên khuôn
+            # Điều kiện hoàn thành: Đã từng thò vào khuôn và KHÔNG CÒN SP trên khuôn
+            # Fallback: nếu đã ở bước 1 >= 0.5s sau khi vào khuôn thì tự qua bước để tránh kẹt do YOLO nhận nhầm SP
             if not self.robot_entered_zone.get(target, False):
                 return False
-            if actor_in_zone:
-                return False
-            if self._has_finished_product_in_zone(target):
+            if self._has_finished_product_in_zone(target) and (now - self.step_start_time < 0.5):
                 return False
 
             return True
@@ -733,7 +731,7 @@ class ProductEngine(BaseEngine):
 
             if matched and target in ["button_right", "button_left"]:
                 return self._confirm_button_with_turntable_spin(
-                    now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time
+                    now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time, spin_timeout=5.0
                 )
             return matched
                 
@@ -1051,8 +1049,8 @@ class ProductEngine(BaseEngine):
                 self.turntable_state = 'IDLE'
 
             if self.turntable_state == 'IDLE':
-                # Bắt buộc phải có ấn nút xanh (button_right) và tay/robot KHÔNG kẹt trong khuôn
-                if hand_in_btn and not is_occupying_mold:
+                # Kích hoạt khi ấn nút xanh (không chặn bởi tay chạm mép mold khi vươn tới nút)
+                if hand_in_btn:
                     self.turntable_state = 'TRIGGERED_WAIT_SPIN'
                     self.turntable_trigger_time = curr_time
                     self.turntable_spin_frames = 0
