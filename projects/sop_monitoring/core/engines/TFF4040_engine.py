@@ -377,6 +377,8 @@ class ProductEngine(BaseEngine):
                         self.step_start_time = now
                         self.last_completed_time = now
                         self.start_zone_entry_time = 0
+                        if current_step.get("logic") == "robot_and_zone_absent":
+                            self.robot_entered_zone[current_step.get("required_zone")] = True
                         self.log_debug(f"CYCLE STARTED (Cycle {self.cycle_count})", self.product_id)
                     else:
                         self.status_msg = "Sẵn sàng (Đang kích hoạt...)"

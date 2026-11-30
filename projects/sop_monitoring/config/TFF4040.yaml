@@ -1,17 +1,6 @@
 station_id: "machine_07"
 station_name: "Station 07 - Máy 7 (TFF4040)"
 
-# CẤU HÌNH BỘ ĐẾM SẢN PHẨM DÙNG CHUNG (UNIVERSAL COUNTER)
-production_counter:
-  enabled: true
-  products_per_cycle: 2               # Định mức: +2 sản phẩm mỗi lần xoay mâm
-  trigger_mode: "single_button"        # Ấn 1 nút bên phải
-  button_zones: ["button_right"]
-  motion_verify_zone: "mold"           # Kiểm tra chuyển động mâm xoay ở vùng khuôn
-  verify_timeout_seconds: 2.5         # Chờ mâm xoay trong 2.5s sau khi ấn nút
-  cooldown_seconds: 5.0               # Khóa chống đếm đúp trong 5.0s
-  motion_threshold: 0.05              # Ngưỡng pixel chuyển động tối thiểu 5%
-
 # ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS) THEO TỪNG CAMERA / MÁY
 camera_zones:
   # --- Vùng ROI cho Máy 7 (Camera 7) ---
