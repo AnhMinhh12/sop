@@ -103,7 +103,7 @@ class ProductEngine(BaseEngine):
         self.turntable_spin_gap_frames = 0
         self.turntable_peak_motion = 0
         self.turntable_last_count_time = 0.0
-        self.turntable_debounce_sec = 12.0
+        self.turntable_debounce_sec = 5.0
         self.max_allowed_spin_duration = 5.5  # Ngưỡng tối đa 1 lần xoay 180° (quá 5.5s liên tục = kẹt mâm / lỗi cơ khí)
         self.last_turntable_motion_score = 0
         self.is_turntable_moving = False
@@ -379,6 +379,8 @@ class ProductEngine(BaseEngine):
                         self.step_start_time = now
                         self.last_completed_time = now
                         self.start_zone_entry_time = 0
+                        if current_step.get("logic") == "robot_and_zone_absent":
+                            self.robot_entered_zone[current_step.get("required_zone")] = True
                         self.log_debug(f"CYCLE STARTED (Cycle {self.cycle_count})", self.product_id)
                     else:
                         self.status_msg = "Sẵn sàng (Đang kích hoạt...)"
@@ -882,20 +884,20 @@ class ProductEngine(BaseEngine):
             last_l = self.last_trigger_states.get("last_btn_l_time", 0.0)
             last_r = self.last_trigger_states.get("last_btn_r_time", 0.0)
 
-            max_delay = step.get("max_button_delay_sec", 2.0)
-            btn_memory = step.get("button_memory_sec", 3.0)
+            max_delay = step.get("max_button_delay_sec", 3.5)
+            btn_memory = step.get("button_memory_sec", 4.5)
             if last_l > 0 and last_r > 0:
                 if abs(last_l - last_r) <= max_delay and (now - min(last_l, last_r) <= btn_memory):
                     self.both_buttons_pressed = True
                     self.both_buttons_pressed_time = now
                     self.log_debug(f"[DUAL BUTTON TRIGGERED] l_time={last_l:.2f}, r_time={last_r:.2f}, diff={abs(last_l-last_r):.2f}s", self.product_id)
                     return self._confirm_button_with_turntable_spin(
-                        now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time
+                        now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time, spin_timeout=5.0
                     )
 
             if getattr(self, "_button_triggered_at", 0.0) > 0.0:
                 return self._confirm_button_with_turntable_spin(
-                    now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time
+                    now, True, getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time, spin_timeout=5.0
                 )
 
             return False
@@ -1043,14 +1045,13 @@ class ProductEngine(BaseEngine):
                 return True
             b_pts = self.zones.get(zone_name, [])
             if b_pts and len(b_pts) >= 3:
-                poly = np.array([[int(p[0] * w), int(p[1] * h)] for p in b_pts], np.int32)
-                for h_info in (self.last_hands or []):
-                    bbox = h_info.get("bbox")
-                    if bbox:
-                        bx1, by1, bx2, by2 = int(bbox[0]*w), int(bbox[1]*h), int(bbox[2]*w), int(bbox[3]*h)
-                        cx, cy = (bx1 + bx2) // 2, (by1 + by2) // 2
-                        if cv2.pointPolygonTest(poly, (float(cx), float(cy)), False) >= 0:
-                            return True
+                return any(
+                    self._check_bbox_polygon_intersection(
+                        h_info["bbox"], b_pts, h_info.get("centroid"), w, h, False
+                    )
+                    for h_info in (self.last_hands or [])
+                    if h_info.get("bbox")
+                )
             return False
 
         btn_l_active = _check_button_active("button_left")
