@@ -72,7 +72,7 @@ test_*.py
 *_test.py
 
 # Configuration
-config/
+config/config.yaml
 sync_config.jsonc
 
 # Environments
@@ -88,6 +88,3 @@ Thumbs.db
 .DS_Store
 .AppleDouble
 .LSOverride
-
-shared/services/machine_scheduler.py
-app/templates/settings.html
