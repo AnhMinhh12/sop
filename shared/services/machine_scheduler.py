@@ -157,8 +157,42 @@ class MachineScheduler:
         with open(self.storage_path, "w", encoding="utf-8") as f:
             json.dump(self._schedules, f, ensure_ascii=False, indent=2)
 
+    @staticmethod
+    def _is_schedule_expired(schedule: Dict[str, Any], now: datetime) -> bool:
+        """Return True if all scheduled date windows have completely ended (<= now)."""
+        start_min = _parse_hhmm(schedule.get("start_time", ""))
+        end_min = _parse_hhmm(schedule.get("end_time", ""))
+        dates = schedule.get("dates") or []
+        if start_min is None or end_min is None or not dates:
+            return False
+
+        latest_end: Optional[datetime] = None
+        for d_str in dates:
+            try:
+                d_obj = datetime.strptime(d_str, "%Y-%m-%d")
+            except ValueError:
+                continue
+            end_dt = d_obj + timedelta(minutes=end_min)
+            if start_min > end_min:
+                end_dt += timedelta(days=1)
+            if latest_end is None or end_dt > latest_end:
+                latest_end = end_dt
+
+        return latest_end is not None and now >= latest_end
+
+    def _prune_expired(self, now: datetime) -> int:
+        with self._lock:
+            before = len(self._schedules)
+            self._schedules = [s for s in self._schedules if not self._is_schedule_expired(s, now)]
+            removed = before - len(self._schedules)
+            if removed > 0:
+                self._save_to_disk()
+                logger.info(f"[Scheduler] Auto-deleted {removed} expired schedule(s).")
+            return removed
+
     def list_schedules(self, camera_id: Optional[str] = None) -> List[Dict[str, Any]]:
         now = datetime.now()
+        self._prune_expired(now)
         with self._lock:
             items = [dict(s) for s in self._schedules if not camera_id or s.get("camera_id") == camera_id]
         for item in items:
@@ -757,6 +791,10 @@ class MachineScheduler:
                             "monitoring_enabled": False,
                             "by_schedule": True,
                         })
+
+
+        # 3. Auto-delete schedules that have completely finished
+        self._prune_expired(now)
 
 
 machine_scheduler = MachineScheduler()

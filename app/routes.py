@@ -1085,7 +1085,7 @@ def import_schedules_excel():
 
 @app.route('/api/schedules/template', methods=['GET'])
 def download_schedule_template():
-    template_path = os.path.join(os.getcwd(), "config", "mau_lich_chay_may.xlsx")
+    template_path = os.path.join(os.getcwd(), "docs", "file", "mau_lich_chay_may.xlsx")
     if os.path.exists(template_path):
         return send_from_directory(
             os.path.dirname(template_path),
