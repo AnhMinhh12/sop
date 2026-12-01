@@ -154,6 +154,8 @@ class ProductEngine(BaseEngine):
             
             # Tính luôn bước 1 của chu kỳ mới cho frame này
             step_1 = self.sop_steps[0]
+            if step_1.get("logic") == "robot_and_zone_absent":
+                self.robot_entered_zone[step_1.get("required_zone")] = True
             self._check_step_logic(step_1, now, update_status=True)
             
             active_zones_new = {"left": None, "right": None}
@@ -369,7 +371,7 @@ class ProductEngine(BaseEngine):
                 if is_in_current_area:
                     if self.start_zone_entry_time == 0:
                         self.start_zone_entry_time = now
-                    if now - self.start_zone_entry_time >= 0.3:
+                    if now - self.start_zone_entry_time >= 0.1:
                         self.waiting_for_start = False
                         self.cycle_start_time = now
                         self.cycle_count += 1
@@ -681,11 +683,12 @@ class ProductEngine(BaseEngine):
             else:
                 self._zone_last_seen[target]["left"] = 0.0
 
-            # Điều kiện hoàn thành: Đã từng thò vào khuôn và KHÔNG CÒN SP trên khuôn
-            # Fallback: nếu đã ở bước 1 >= 0.5s sau khi vào khuôn thì tự qua bước để tránh kẹt do YOLO nhận nhầm SP
+            # Điều kiện hoàn thành: Đã từng thò vào khuôn, robot đã rút ra (nếu robot lấy) và KHÔNG CÒN SP trên khuôn
             if not self.robot_entered_zone.get(target, False):
                 return False
-            if self._has_finished_product_in_zone(target) and (now - self.step_start_time < 0.5):
+            if robot_in_zone:
+                return False
+            if self._has_finished_product_in_zone(target):
                 return False
 
             return True

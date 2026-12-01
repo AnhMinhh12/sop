@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 from app import app, socketio, processors, emit_step_update
 from shared.services.config_loader import ConfigLoader
 from shared.services.disk_monitor import DiskMonitor
+from shared.services.machine_scheduler import machine_scheduler, get_all_cameras_from_config
 from shared.db.db import db
 from shared.db.queries import EventQueries, CameraQueries, DefinitionQueries
 
@@ -43,6 +44,12 @@ def history():
 def stats():
     """Trang thống kê quy trình."""
     return render_template('stats.html')
+
+
+@app.route('/settings')
+def settings():
+    """Trang cài đặt và đặt lịch chạy tự động cho từng máy."""
+    return render_template('settings.html')
 
 
 def gen_frames(camera_id: str):
@@ -325,9 +332,11 @@ def get_station_products(camera_id):
             return jsonify([{"id": p.get("id"), "name": p.get("name")} for p in products_cfg])
 
         camera = next((c for c in config.get("cameras", []) if c.get("id") == camera_id), None)
+        if not camera:
+            camera = next((c for c in get_all_cameras_from_config() if c.get("id") == camera_id), None)
         allowed_ids = None
 
-        if camera and "allowed_products" in camera:
+        if camera and camera.get("allowed_products"):
             allowed_ids = set(camera.get("allowed_products", []))
         elif camera_id in static_machine_map:
             allowed_ids = set(static_machine_map[camera_id])
@@ -720,54 +729,55 @@ def get_products():
     return jsonify(config.get("products", []))
 
 
+def apply_station_product(camera_id: str, product_id: str):
+    """Chuyển mã sản phẩm cho 1 máy và đồng bộ DB (dùng chung cho API & Scheduler)."""
+    if camera_id not in processors:
+        return False, "Camera not found", 0
+
+    config = ConfigLoader.load_config()
+    product = next((p for p in config.get("products", []) if p['id'] == product_id), None)
+    if not product:
+        return False, "Product not found in config", 0
+
+    sop_def = ConfigLoader.load_yaml(product['sop_file'])
+    if not sop_def:
+        return False, "Failed to load SOP definition", 0
+
+    success = processors[camera_id].switch_engine(product_id, sop_def)
+    if not success:
+        return False, "Engine failed to switch", 0
+
+    def_name = f"{product['name']} (Auto)"
+    def_id = DefinitionQueries.upsert_definition(def_name, total_steps=len(sop_def.get("steps", [])))
+    if def_id:
+        DefinitionQueries.sync_steps(def_id, sop_def.get("steps", []))
+        CameraQueries.update_camera_definition(camera_id, def_id)
+
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    prod_summary = EventQueries.get_daily_summary(today_str, camera_id=camera_id, product_id=product_id)
+    prod_count = int(prod_summary.get("total_products", 0))
+    return True, f"Switched to {product['name']}", prod_count
+
+
 @app.route('/api/station/<camera_id>/switch_product', methods=['POST'])
 def switch_product(camera_id):
     """Chuyển đổi mã sản phẩm cho 1 trạm cụ thể."""
-    data = request.json
+    data = request.get_json(silent=True) or {}
     product_id = data.get('product_id')
-    
+
     if camera_id not in processors:
         return jsonify({"success": False, "error": "Camera not found"}), 404
-        
-    config = ConfigLoader.load_config()
-    # Tìm thông tin sản phẩm trong config
-    product = next((p for p in config.get("products", []) if p['id'] == product_id), None)
-    
-    if not product:
-        return jsonify({"success": False, "error": "Product not found in config"}), 400
-        
-    # Load SOP definition cho mã hàng này
-    # Giả sử sop_file trong config là đường dẫn tương đối từ project root
-    sop_def = ConfigLoader.load_yaml(product['sop_file'])
-    if not sop_def:
-        return jsonify({"success": False, "error": "Failed to load SOP definition"}), 500
-        
-    # 1. Chuyển đổi Engine thực tế (Real-time logic)
-    success = processors[camera_id].switch_engine(product_id, sop_def)
-    
-    if success:
-        # 2. Cập nhật Database để Dashboard (History/Stats) biết về mã hàng mới
-        # Upsert định nghĩa và sync các bước
-        def_name = f"{product['name']} (Auto)"
-        def_id = DefinitionQueries.upsert_definition(def_name, total_steps=len(sop_def.get("steps", [])))
-        if def_id:
-            DefinitionQueries.sync_steps(def_id, sop_def.get("steps", []))
-            # Cập nhật liên kết camera - định nghĩa mới
-            CameraQueries.update_camera_definition(camera_id, def_id)
-            
-        # Lấy sản lượng trong ngày của mã hàng này
-        today_str = datetime.now().strftime('%Y-%m-%d')
-        prod_summary = EventQueries.get_daily_summary(today_str, camera_id=camera_id, product_id=product_id)
-        prod_count = int(prod_summary.get("total_products", 0))
 
+    ok, msg, prod_count = apply_station_product(camera_id, product_id)
+    if ok:
         return jsonify({
             "success": True,
-            "message": f"Switched to {product['name']}",
+            "message": msg,
             "product_id": product_id,
             "total_products": prod_count
         })
-    else:
-        return jsonify({"success": False, "error": "Engine failed to switch"}), 500
+    status_code = 400 if "config" in msg else 500
+    return jsonify({"success": False, "error": msg}), status_code
 
 
 @app.route('/api/station/<camera_id>/sop')
@@ -990,3 +1000,97 @@ def delete_station_zone(camera_id, zone_name):
             _hot_reload_engine_zones(proc, resolved.get("zones", {}))
 
     return jsonify({"status": "ok", "deleted": zone_name, "product_id": product_id})
+
+
+# --- API ĐẶT LỊCH CHẠY TỰ ĐỘNG CHO TỪNG MÁY ---
+
+@app.route('/api/schedules/cameras', methods=['GET'])
+def list_schedule_cameras():
+    return jsonify(get_all_cameras_from_config())
+
+
+@app.route('/api/schedules', methods=['GET'])
+def list_schedules():
+    camera_id = request.args.get('camera_id')
+    return jsonify(machine_scheduler.list_schedules(camera_id=camera_id))
+
+
+@app.route('/api/schedules', methods=['POST'])
+def create_schedule():
+    data = request.get_json(silent=True) or {}
+    ok, err, item = machine_scheduler.add_schedule(data)
+    if not ok:
+        status_code = 409 if "Trùng khung giờ" in err else 400
+        return jsonify({"success": False, "error": err}), status_code
+    return jsonify({"success": True, "schedule": item}), 201
+
+
+@app.route('/api/schedules/<schedule_id>', methods=['PUT'])
+def update_schedule(schedule_id):
+    data = request.get_json(silent=True) or {}
+    ok, err, item = machine_scheduler.update_schedule(schedule_id, data)
+    if not ok:
+        if "Không tìm thấy" in err:
+            return jsonify({"success": False, "error": err}), 404
+        status_code = 409 if "Trùng khung giờ" in err else 400
+        return jsonify({"success": False, "error": err}), status_code
+    return jsonify({"success": True, "schedule": item})
+
+
+@app.route('/api/schedules/<schedule_id>', methods=['DELETE'])
+def delete_schedule(schedule_id):
+    deleted = machine_scheduler.delete_schedule(schedule_id)
+    if not deleted:
+        return jsonify({"success": False, "error": "Không tìm thấy lịch"}), 404
+    return jsonify({"success": True})
+
+
+@app.route('/api/schedules/preview', methods=['POST'])
+def preview_schedules_excel():
+    if 'file' not in request.files:
+        return jsonify({"success": False, "error": "Vui lòng chọn file Excel (.xlsx) hoặc CSV."}), 400
+    f = request.files['file']
+    if not f or not f.filename:
+        return jsonify({"success": False, "error": "Tên file không hợp lệ."}), 400
+    result = machine_scheduler.preview_schedules_from_file(f.filename, f.read())
+    status_code = 200 if result.get("success") else 400
+    return jsonify(result), status_code
+
+
+@app.route('/api/schedules/import', methods=['POST'])
+def import_schedules_excel():
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        items = data.get("items") or []
+        auto_stop = bool(data.get("auto_stop_on_end", True))
+        if not items:
+            return jsonify({"success": False, "error": "Không có dòng hợp lệ nào để lưu."}), 400
+        result = machine_scheduler.bulk_add_schedules(items, auto_stop_on_end=auto_stop)
+        return jsonify(result), 200 if result.get("success") else 400
+
+    if 'file' not in request.files:
+        return jsonify({"success": False, "error": "Vui lòng chọn file Excel (.xlsx) hoặc CSV."}), 400
+    f = request.files['file']
+    if not f or not f.filename:
+        return jsonify({"success": False, "error": "Tên file không hợp lệ."}), 400
+    auto_stop = str(request.form.get('auto_stop_on_end', 'true')).lower() != 'false'
+    result = machine_scheduler.import_schedules_from_file(
+        f.filename,
+        f.read(),
+        auto_stop_on_end=auto_stop,
+    )
+    status_code = 200 if result.get("success") else 400
+    return jsonify(result), status_code
+
+
+@app.route('/api/schedules/template', methods=['GET'])
+def download_schedule_template():
+    template_path = os.path.join(os.getcwd(), "config", "mau_lich_chay_may.xlsx")
+    if os.path.exists(template_path):
+        return send_from_directory(
+            os.path.dirname(template_path),
+            os.path.basename(template_path),
+            as_attachment=True,
+            download_name="mau_lich_chay_may.xlsx"
+        )
+    return jsonify({"success": False, "error": "Không tìm thấy file mẫu."}), 404
