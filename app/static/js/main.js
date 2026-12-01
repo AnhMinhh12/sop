@@ -40,9 +40,9 @@ async function initDashboard() {
     }
 
     // Reset chart instances khi chuyển trang hoặc re-init
-    if (pieChart) { try { pieChart.destroy(); } catch(e) {} pieChart = null; }
-    if (lineChart) { try { lineChart.destroy(); } catch(e) {} lineChart = null; }
-    if (hourlyChart) { try { hourlyChart.destroy(); } catch(e) {} hourlyChart = null; }
+    if (pieChart) { try { pieChart.destroy(); } catch (e) { } pieChart = null; }
+    if (lineChart) { try { lineChart.destroy(); } catch (e) { } lineChart = null; }
+    if (hourlyChart) { try { hourlyChart.destroy(); } catch (e) { } hourlyChart = null; }
 
     const grid = document.getElementById('camera-grid');
     const stationContainer = document.getElementById('station-container');
@@ -84,6 +84,11 @@ async function initDashboard() {
         initStatsPage(cameraId);
     }
 
+    // 4b. Nếu là trang Cài đặt lịch chạy máy
+    if (document.getElementById('settings-container')) {
+        initSettingsPage();
+    }
+
     // 5. Cập nhật System Health (CPU/RAM/Disk) - Luôn chạy nếu có các thẻ hiển thị
     if (document.getElementById('cpu-val')) {
         updateSystemHealth();
@@ -100,7 +105,7 @@ async function loadProducts(stationId = '', selectElementId = 'filter-product') 
     const loadVersion = (productLoadVersions.get(select) || 0) + 1;
     productLoadVersions.set(select, loadVersion);
     select.innerHTML = '<option value="">Tất cả mã</option>';
-    
+
     const target = stationId || 'all';
     const url = `/api/station/${target}/products`;
     console.log("[DEBUG_UI] Fetching products from URL:", url);
@@ -175,7 +180,7 @@ function switchHistoryTab(tabName) {
         const url = new URL(window.location);
         url.searchParams.set('tab', tabName);
         window.history.replaceState({}, '', url);
-    } catch (e) {}
+    } catch (e) { }
 }
 
 async function initHistoryPage(selectedId = "") {
@@ -290,7 +295,7 @@ function applyDowntimeFilters() {
     const productSelect = document.getElementById('filter-downtime-product');
     const hourSelect = document.getElementById('filter-downtime-hour');
     const dateInput = document.getElementById('filter-downtime-date');
-    
+
     const stationVal = stationSelect ? stationSelect.value : "";
     const productVal = productSelect ? productSelect.value : "";
     const dateVal = dateInput ? dateInput.value : "";
@@ -385,9 +390,9 @@ async function loadHistory(stationId = '', productId = '', date = '', hour = '',
 
         renderPagination(paginationContainer, page, totalPages, total);
 
-    } catch (err) { 
-        console.error(err); 
-        list.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 40px; color: #888;">Lỗi nạp dữ liệu</td></tr>'; 
+    } catch (err) {
+        console.error(err);
+        list.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 40px; color: #888;">Lỗi nạp dữ liệu</td></tr>';
     }
 }
 
@@ -745,7 +750,7 @@ async function loadStats(date, cameraId = "", productId = "", startHour = "", en
         // Clean up inputs
         if (cameraId === "undefined" || cameraId === "null") cameraId = "";
         if (productId === "undefined" || productId === "null") productId = "";
-        
+
         let filter = `date=${date}`;
         if (cameraId) filter += `&camera_id=${cameraId}`;
         if (productId) filter += `&product_id=${productId}`;
@@ -795,9 +800,9 @@ function renderPieChart(data) {
     const canvas = document.getElementById('violationPieChart');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    
-    if (pieChart) { try { pieChart.destroy(); } catch(e) {} pieChart = null; }
-    
+
+    if (pieChart) { try { pieChart.destroy(); } catch (e) { } pieChart = null; }
+
     const catMap = {
         'timeout': { name: 'Lỗi quá giờ', color: '#f59e0b' },
         'idle_timeout': { name: 'Lỗi quá giờ chờ', color: '#fbbf24' },
@@ -812,11 +817,11 @@ function renderPieChart(data) {
     const values = [];
     const colors = [];
     let otherCount = 0;
-    
+
     Object.keys(data).forEach(key => {
         const val = data[key];
         if (key === 'success' || val <= 0) return;
-        
+
         if (catMap[key]) {
             labels.push(catMap[key].name);
             values.push(val);
@@ -842,24 +847,24 @@ function renderPieChart(data) {
         type: 'doughnut',
         data: {
             labels: labels,
-            datasets: [{ 
-                data: values, 
-                backgroundColor: colors, 
+            datasets: [{
+                data: values,
+                backgroundColor: colors,
                 borderWidth: 2,
                 borderColor: '#ffffff'
             }]
         },
-        options: { 
-            responsive: true, 
+        options: {
+            responsive: true,
             maintainAspectRatio: false,
             animation: false,
-            plugins: { 
-                legend: { 
+            plugins: {
+                legend: {
                     position: 'bottom',
                     labels: { boxWidth: 12, padding: 15, font: { size: 12, weight: '600' } }
-                } 
-            }, 
-            cutout: '68%' 
+                }
+            },
+            cutout: '68%'
         }
     });
 }
@@ -868,9 +873,9 @@ function renderLineChart(data) {
     const canvas = document.getElementById('violationLineChart');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    
-    if (lineChart) { try { lineChart.destroy(); } catch(e) {} lineChart = null; }
-    
+
+    if (lineChart) { try { lineChart.destroy(); } catch (e) { } lineChart = null; }
+
     const labels = data.map(d => d.day);
     const values = data.map(d => d.count);
 
@@ -883,13 +888,13 @@ function renderLineChart(data) {
         type: 'line',
         data: {
             labels: labels,
-            datasets: [{ 
-                label: 'Số lỗi vi phạm', 
-                data: values, 
-                borderColor: '#2d5cf7', 
+            datasets: [{
+                label: 'Số lỗi vi phạm',
+                data: values,
+                borderColor: '#2d5cf7',
                 borderWidth: 3,
-                backgroundColor: gradient, 
-                fill: 'start', 
+                backgroundColor: gradient,
+                fill: 'start',
                 tension: 0.4,
                 pointRadius: 5,
                 pointHoverRadius: 7,
@@ -898,28 +903,28 @@ function renderLineChart(data) {
                 pointBorderWidth: 2
             }]
         },
-        options: { 
-            responsive: true, 
+        options: {
+            responsive: true,
             maintainAspectRatio: false,
             animation: false,
-            plugins: { 
+            plugins: {
                 legend: { display: false },
                 tooltip: {
                     backgroundColor: '#1e293b',
                     padding: 10,
                     cornerRadius: 8
                 }
-            }, 
-            scales: { 
-                y: { 
-                    beginAtZero: true, 
-                    ticks: { 
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
                         stepSize: 200,
-                        precision: 0 
-                    } 
+                        precision: 0
+                    }
                 },
                 x: { grid: { display: false } }
-            } 
+            }
         }
     });
     if (data && data.length > 0) {
@@ -935,7 +940,7 @@ function renderHourlyChart(data) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
 
-    if (hourlyChart) { try { hourlyChart.destroy(); } catch(e) {} hourlyChart = null; }
+    if (hourlyChart) { try { hourlyChart.destroy(); } catch (e) { } hourlyChart = null; }
 
     const labels = data.map(d => d.hour);
     const completions = data.map(d => (d.products !== undefined && d.products !== null) ? d.products : (d.completions * 2));
@@ -1129,7 +1134,7 @@ function renderStationDetail(cam) {
             </div>
         </div>
     `;
-    
+
     // Khởi tạo các thành phần
     initProductSelector(cam.id, cam.active_product || cam.engine_id);
     renderSopChecklist(cam.id);
@@ -1257,7 +1262,7 @@ async function initProductSelector(cameraId, currentProductId) {
     try {
         const response = await fetch(`/api/station/${cameraId}/products`);
         const products = await response.json();
-        
+
         select.innerHTML = '';
         let foundCurrent = false;
         products.forEach(p => {
@@ -1309,7 +1314,7 @@ async function updateStationProductCount(cameraId, productId) {
  */
 async function switchProduct(cameraId, productId) {
     if (!productId) return;
-    
+
     const statusMsg = document.getElementById(`status-msg-${cameraId}`);
     if (statusMsg) statusMsg.innerText = "Đang chuyển đổi mã hàng...";
 
@@ -1320,7 +1325,7 @@ async function switchProduct(cameraId, productId) {
             body: JSON.stringify({ product_id: productId })
         });
         const result = await response.json();
-        
+
         if (result.success) {
             if (statusMsg) statusMsg.innerText = `Đã chuyển sang ${productId}`;
             // Cập nhật ngay badge sản lượng cho mã hàng mới
@@ -1389,11 +1394,11 @@ function showToast(title, message, type = 'info') {
 
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    
+
     const now = new Date();
-    const timeStr = now.getHours().toString().padStart(2, '0') + ':' + 
-                    now.getMinutes().toString().padStart(2, '0') + ':' + 
-                    now.getSeconds().toString().padStart(2, '0');
+    const timeStr = now.getHours().toString().padStart(2, '0') + ':' +
+        now.getMinutes().toString().padStart(2, '0') + ':' +
+        now.getSeconds().toString().padStart(2, '0');
 
     toast.innerHTML = `
         <div class="toast-header">
@@ -1429,12 +1434,12 @@ function showToast(title, message, type = 'info') {
 
 // Socket IO logic giữ nguyên
 socket.on('step_update', (data) => {
-    const { 
-        camera_id, cycle_count, current_step, status_msg, 
+    const {
+        camera_id, cycle_count, current_step, status_msg,
         progress_percent, step_index, cycle_time_left,
         is_machine_stopped, machine_stopped_duration, stop_count, total_downtime_sec, machine_status
     } = data;
-    
+
     // --- CẬP NHẬT TRANG THỐNG KÊ & SỰ KIỆN GẦN NHẤT REALTIME ---
     const statsEventKey = `${cycle_count}:${data.sop_status}:${data.total_products}`;
     const statsEventChanged = statsLastEventByCamera.get(camera_id) !== statsEventKey;
@@ -1482,7 +1487,7 @@ socket.on('step_update', (data) => {
         stationProdBadge.innerText = `${prodCode}: ${data.total_products} SP`;
     }
     if (statusFooter) statusFooter.innerText = status_msg;
-    
+
     // Đổi màu indicator nếu đang chạy
     if (statusIndicator) {
         const toggleBtn = document.querySelector(`.monitoring-toggle[data-camera-id="${camera_id}"]`);
@@ -1577,7 +1582,7 @@ socket.on('step_update', (data) => {
                 const maxCycleTime = data.max_cycle_time || 38.0;
                 const percentage = (cycle_time_left / maxCycleTime) * 100;
                 countdownFill.style.width = `${percentage}%`;
-                
+
                 // Remove previous classes
                 countdownFill.classList.remove('warning', 'danger');
                 if (countdownBanner) {
@@ -1623,15 +1628,15 @@ socket.on('step_update', (data) => {
     if (step_index !== undefined) {
         // Lấy tất cả các item trong checklist của trạm này
         const steps = document.querySelectorAll(`[id^="step-item-${camera_id}-"]`);
-        
+
         steps.forEach((el, idx) => {
             const statusIcon = document.getElementById(`step-status-${camera_id}-${idx}`);
-            
+
             // Xóa hết trạng thái cũ
             el.classList.remove('active', 'completed');
-            
-            const isCompleted = (data.step_states && Array.isArray(data.step_states)) 
-                ? !!data.step_states[idx] 
+
+            const isCompleted = (data.step_states && Array.isArray(data.step_states))
+                ? !!data.step_states[idx]
                 : (idx < step_index);
 
             if (isCompleted) {
@@ -1648,7 +1653,7 @@ socket.on('step_update', (data) => {
                     statusIcon.innerHTML = '▶';
                     statusIcon.style.color = '#3b82f6'; // Màu xanh dương
                 }
-                
+
                 // TỰ ĐỘNG CUỘN ĐẾN BƯỚC NÀY
                 el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             } else {
@@ -1744,7 +1749,7 @@ async function updateSystemHealth() {
 // --- LẮNG NGHE THÔNG BÁO VI PHẠM (DẠNG TOAST) ---
 socket.on('violation', (data) => {
     const { camera_id, violation_type, expected_step, detected_step, timestamp, clip_path } = data;
-    
+
     // Nếu đang ở trang Chi tiết trạm cụ thể, chỉ hiện thông báo vi phạm của chính trạm đó
     const stationContainer = document.getElementById('station-container');
     if (stationContainer) {
@@ -1753,7 +1758,7 @@ socket.on('violation', (data) => {
             return; // Bỏ qua vi phạm của máy khác theo yêu cầu người dùng
         }
     }
-    
+
     // 2. Hiệu ứng rung đỏ khung hình video
     const card = document.getElementById(`station-${camera_id}`);
     if (card) {
@@ -1794,7 +1799,7 @@ async function checkZoneStreamReady(camId) {
                 container.classList.remove('hidden');
                 return true;
             }
-        } catch (e) {}
+        } catch (e) { }
         return false;
     };
 
@@ -2140,4 +2145,722 @@ function renderZoneModalCanvas() {
         ctx.fillStyle = color;
         ctx.fillText(zName, labelX, labelY);
     }
+}
+
+/* --- LOGIC TRANG CÀI ĐẶT LỊCH CHẠY MÁY (/settings) --- */
+let settingsCameras = [];
+let settingsSelectedDates = new Set();
+let settingsCalYear = new Date().getFullYear();
+let settingsCalMonth = new Date().getMonth();
+let settingsRefreshTimer = null;
+
+function _fmtDateStr(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function _fmtDisplayDate(isoStr) {
+    const [y, m, d] = isoStr.split('-');
+    return `${d}/${m}/${y}`;
+}
+
+function renderCalendar() {
+    const monthNames = [
+        'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
+        'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'
+    ];
+    const labelEl = document.getElementById('calendar-month-label');
+    const grid = document.getElementById('calendar-grid');
+    if (!labelEl || !grid) return;
+
+    labelEl.textContent = `${monthNames[settingsCalMonth]} / ${settingsCalYear}`;
+    grid.innerHTML = '';
+
+    const firstDay = new Date(settingsCalYear, settingsCalMonth, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(settingsCalYear, settingsCalMonth + 1, 0).getDate();
+    const todayStr = _fmtDateStr(new Date());
+
+    for (let i = 0; i < startOffset; i++) {
+        grid.appendChild(document.createElement('div'));
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+        const dStr = `${settingsCalYear}-${String(settingsCalMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isSelected = settingsSelectedDates.has(dStr);
+        const isToday = dStr === todayStr;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = day;
+        btn.className = `py-1.5 rounded-lg text-xs font-medium transition-colors ${isSelected
+            ? 'bg-blue-600 text-white font-bold shadow-sm'
+            : isToday
+                ? 'bg-blue-50 text-blue-700 border border-blue-300 hover:bg-blue-100'
+                : 'text-slate-700 hover:bg-slate-200'
+            }`;
+        btn.onclick = () => toggleDate(dStr);
+        grid.appendChild(btn);
+    }
+
+    renderSelectedChips();
+}
+
+function renderSelectedChips() {
+    const container = document.getElementById('selected-dates-chips');
+    if (!container) return;
+    const sorted = Array.from(settingsSelectedDates).sort();
+    if (sorted.length === 0) {
+        container.innerHTML = '<span class="text-xs text-slate-400 italic">Chưa chọn ngày nào (nhấn vào ngày trên lịch để chọn)</span>';
+        return;
+    }
+    container.innerHTML = sorted.map(d => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-medium">
+            ${_fmtDisplayDate(d)}
+            <button type="button" onclick="toggleDate('${d}')" class="hover:text-rose-600 font-bold ml-0.5">&times;</button>
+        </span>
+    `).join('');
+}
+
+function toggleDate(dStr) {
+    if (settingsSelectedDates.has(dStr)) {
+        settingsSelectedDates.delete(dStr);
+    } else {
+        settingsSelectedDates.add(dStr);
+    }
+    renderCalendar();
+}
+
+function quickSelectDate(offsetDays) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    settingsSelectedDates.add(_fmtDateStr(d));
+    settingsCalYear = d.getFullYear();
+    settingsCalMonth = d.getMonth();
+    renderCalendar();
+}
+
+function clearSelectedDates() {
+    settingsSelectedDates.clear();
+    renderCalendar();
+}
+
+function changeCalendarMonth(delta) {
+    settingsCalMonth += delta;
+    if (settingsCalMonth < 0) {
+        settingsCalMonth = 11;
+        settingsCalYear -= 1;
+    } else if (settingsCalMonth > 11) {
+        settingsCalMonth = 0;
+        settingsCalYear += 1;
+    }
+    renderCalendar();
+}
+
+async function loadSettingsCameras() {
+    const res = await fetch('/api/schedules/cameras');
+    settingsCameras = await res.json();
+
+    if (settingsCameras.length > 0) {
+        selectCameraComboItem('select-camera', settingsCameras[0].id, _camLabel(settingsCameras[0]), false);
+        await onCameraChanged();
+    }
+    selectCameraComboItem('filter-camera', '', 'Tất cả các máy', false);
+}
+
+function _camLabel(c) {
+    return `${c.name || c.id}${c.is_active ? '' : ' (Chưa kích hoạt)'}`;
+}
+
+function openCameraCombo(targetId) {
+    const dd = document.getElementById(`dropdown-${targetId}`);
+    if (!dd) return;
+    _renderCameraComboOptions(targetId, '');
+    dd.classList.remove('hidden');
+}
+
+function toggleCameraCombo(targetId) {
+    const dd = document.getElementById(`dropdown-${targetId}`);
+    if (!dd) return;
+    if (dd.classList.contains('hidden')) {
+        openCameraCombo(targetId);
+    } else {
+        dd.classList.add('hidden');
+    }
+}
+
+function filterCameraCombo(targetId) {
+    const inputEl = document.getElementById(`input-${targetId}`);
+    const dd = document.getElementById(`dropdown-${targetId}`);
+    if (!inputEl || !dd) return;
+    _renderCameraComboOptions(targetId, inputEl.value.trim().toLowerCase());
+    dd.classList.remove('hidden');
+}
+
+function _renderCameraComboOptions(targetId, query) {
+    const dd = document.getElementById(`dropdown-${targetId}`);
+    if (!dd) return;
+    const includeAll = targetId === 'filter-camera';
+    const matched = settingsCameras.filter(c => {
+        const text = `${c.name || ''} ${c.id || ''}`.toLowerCase();
+        return !query || text.includes(query);
+    });
+
+    let html = '';
+    if (includeAll && (!query || 'tất cả các máy'.includes(query))) {
+        html += `<div onmousedown="selectCameraComboItem('${targetId}', '', 'Tất cả các máy', true)"
+            class="px-3 py-1.5 cursor-pointer hover:bg-blue-50 text-slate-700 font-medium">Tất cả các máy</div>`;
+    }
+    html += matched.map(c => {
+        const label = _camLabel(c).replace(/'/g, "\\'");
+        return `<div onmousedown="selectCameraComboItem('${targetId}', '${c.id}', '${label}', true)"
+            class="px-3 py-1.5 cursor-pointer hover:bg-blue-50 text-slate-700">${_camLabel(c)}</div>`;
+    }).join('');
+
+    dd.innerHTML = html || '<div class="px-3 py-2 text-slate-400">Không tìm thấy máy</div>';
+}
+
+function selectCameraComboItem(targetId, value, label, triggerChange = true) {
+    const hiddenEl = document.getElementById(targetId);
+    const inputEl = document.getElementById(`input-${targetId}`);
+    const dd = document.getElementById(`dropdown-${targetId}`);
+    if (hiddenEl) hiddenEl.value = value;
+    if (inputEl) inputEl.value = label;
+    if (dd) dd.classList.add('hidden');
+
+    if (triggerChange) {
+        if (targetId === 'select-camera') onCameraChanged();
+        if (targetId === 'filter-camera') loadSchedules(true);
+    }
+}
+
+document.addEventListener('click', (e) => {
+    ['select-camera', 'filter-camera'].forEach(id => {
+        const wrap = document.getElementById(`combo-${id}`);
+        const dd = document.getElementById(`dropdown-${id}`);
+        if (wrap && dd && !wrap.contains(e.target)) {
+            dd.classList.add('hidden');
+        }
+    });
+});
+
+async function onCameraChanged(presetProductId = null) {
+    const selCam = document.getElementById('select-camera');
+    const selProd = document.getElementById('select-product');
+    if (!selCam || !selProd) return;
+
+    const camId = selCam.value;
+    if (!camId) {
+        selProd.innerHTML = '<option value="">-- Chọn máy trước --</option>';
+        return;
+    }
+
+    selProd.innerHTML = '<option value="">Đang tải mã sản phẩm...</option>';
+    const res = await fetch(`/api/station/${encodeURIComponent(camId)}/products`);
+    const products = await res.json();
+
+    if (!products || products.length === 0) {
+        selProd.innerHTML = '<option value="">Máy này chưa có mã sản phẩm</option>';
+        return;
+    }
+    selProd.innerHTML = products.map(p => `<option value="${p.id}">${p.name || p.id}</option>`).join('');
+    if (presetProductId) {
+        selProd.value = presetProductId;
+    }
+}
+
+function _showSettingsFeedback(msg, isError = true) {
+    const box = document.getElementById('form-feedback');
+    if (!box) return;
+    box.textContent = msg;
+    box.className = `rounded-xl px-3.5 py-2.5 text-sm font-medium ${isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+        }`;
+    box.classList.remove('hidden');
+}
+
+function _hideSettingsFeedback() {
+    const box = document.getElementById('form-feedback');
+    if (box) box.classList.add('hidden');
+}
+
+function _expandDateRange(startDateStr, endDateStr, startTime, endTime) {
+    if (!startDateStr) return [];
+    const endStr = endDateStr;
+    const dStart = new Date(startDateStr + 'T00:00:00');
+    const dEnd = new Date(endStr + 'T00:00:00');
+    if (isNaN(dStart.getTime()) || isNaN(dEnd.getTime()) || dEnd < dStart) return [];
+
+    // Overnight 1-day shift (e.g. 16:00 -> 00:00 next day)
+    if (startTime && endTime && startTime > endTime) {
+        const diffDays = Math.round((dEnd - dStart) / 86400000);
+        if (diffDays === 1) return [startDateStr];
+    }
+
+    const dates = [];
+    const cur = new Date(dStart);
+    while (cur <= dEnd && dates.length < 366) {
+        dates.push(_fmtDateStr(cur));
+        cur.setDate(cur.getDate() + 1);
+    }
+    return dates;
+}
+
+async function saveSchedule() {
+    _hideSettingsFeedback();
+    const startDate = document.getElementById('input-start-date').value;
+    const endDate = document.getElementById('input-end-date').value;
+    const startTime = document.getElementById('input-start-time').value;
+    const endTime = document.getElementById('input-end-time').value;
+
+    if (!startDate) {
+        _showSettingsFeedback('Vui lòng chọn ngày bắt đầu.', true);
+        return;
+    }
+    if (endDate < startDate) {
+        _showSettingsFeedback('Ngày kết thúc không được nhỏ hơn ngày bắt đầu.', true);
+        return;
+    }
+
+    const dates = _expandDateRange(startDate, endDate, startTime, endTime);
+    const payload = {
+        camera_id: document.getElementById('select-camera').value,
+        product_id: document.getElementById('select-product').value,
+        dates: dates,
+        start_time: startTime,
+        end_time: endTime,
+        auto_stop_on_end: document.getElementById('checkbox-auto-stop').checked,
+        enabled: true
+    };
+
+    const res = await fetch('/api/schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        _showSettingsFeedback(data.error || 'Không thể lưu lịch.', true);
+        return;
+    }
+
+    _showSettingsFeedback('Đã thêm lịch chạy mới!', false);
+    resetForm(false);
+    await loadSchedules();
+}
+
+function resetForm(clearMsg = true) {
+    const todayStr = _fmtDateStr(new Date());
+    const sdEl = document.getElementById('input-start-date');
+    const edEl = document.getElementById('input-end-date');
+    if (sdEl) sdEl.value = todayStr;
+    if (edEl) edEl.value = todayStr;
+    const stEl = document.getElementById('input-start-time');
+    const etEl = document.getElementById('input-end-time');
+    if (stEl) stEl.value = '08:00';
+    if (etEl) etEl.value = '17:00';
+    const cbEl = document.getElementById('checkbox-auto-stop');
+    if (cbEl) cbEl.checked = true;
+    if (clearMsg) _hideSettingsFeedback();
+}
+
+async function onEditModalCameraChanged(presetProductId = null) {
+    const camId = document.getElementById('edit-modal-camera').value;
+    const selProd = document.getElementById('edit-modal-product');
+    if (!camId || !selProd) return;
+    selProd.innerHTML = '<option value="">Đang tải...</option>';
+    const res = await fetch(`/api/station/${encodeURIComponent(camId)}/products`);
+    const products = await res.json();
+    selProd.innerHTML = (products || []).map(p => `<option value="${p.id}">${p.name || p.id}</option>`).join('');
+    if (presetProductId) selProd.value = presetProductId;
+}
+
+async function editSchedule(sched) {
+    const modal = document.getElementById('edit-schedule-modal');
+    if (!modal) return;
+    const fb = document.getElementById('edit-modal-feedback');
+    if (fb) fb.classList.add('hidden');
+
+    document.getElementById('edit-modal-id').value = sched.id;
+    const camSel = document.getElementById('edit-modal-camera');
+    camSel.innerHTML = settingsCameras.map(c => {
+        const tag = c.is_active ? '' : ' (Chưa kích hoạt)';
+        return `<option value="${c.id}">${c.name || c.id}${tag}</option>`;
+    }).join('');
+    camSel.value = sched.camera_id;
+    await onEditModalCameraChanged(sched.product_id);
+
+    const sortedDates = (sched.dates || []).slice().sort();
+    const sDate = sortedDates[0] || _fmtDateStr(new Date());
+    let eDate = sortedDates[sortedDates.length - 1] || sDate;
+    if (sched.start_time && sched.end_time && sched.start_time > sched.end_time && sortedDates.length === 1) {
+        const dObj = new Date(sDate + 'T00:00:00');
+        dObj.setDate(dObj.getDate() + 1);
+        eDate = _fmtDateStr(dObj);
+    }
+    document.getElementById('edit-modal-start-date').value = sDate;
+    document.getElementById('edit-modal-end-date').value = eDate;
+    document.getElementById('edit-modal-start-time').value = sched.start_time;
+    document.getElementById('edit-modal-end-time').value = sched.end_time;
+    document.getElementById('edit-modal-auto-stop').checked = sched.auto_stop_on_end !== false;
+
+    modal.classList.remove('hidden');
+}
+
+function closeEditScheduleModal() {
+    const modal = document.getElementById('edit-schedule-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function submitEditScheduleModal() {
+    const id = document.getElementById('edit-modal-id').value;
+    const startDate = document.getElementById('edit-modal-start-date').value;
+    const endDate = document.getElementById('edit-modal-end-date').value;
+    const startTime = document.getElementById('edit-modal-start-time').value;
+    const endTime = document.getElementById('edit-modal-end-time').value;
+    const fb = document.getElementById('edit-modal-feedback');
+
+    if (!startDate || endDate < startDate) {
+        fb.textContent = 'Ngày kết thúc không hợp lệ.';
+        fb.classList.remove('hidden');
+        return;
+    }
+
+    const dates = _expandDateRange(startDate, endDate, startTime, endTime);
+    const res = await fetch(`/api/schedules/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            camera_id: document.getElementById('edit-modal-camera').value,
+            product_id: document.getElementById('edit-modal-product').value,
+            dates,
+            start_time: startTime,
+            end_time: endTime,
+            auto_stop_on_end: document.getElementById('edit-modal-auto-stop').checked
+        })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        fb.textContent = data.error || 'Không thể cập nhật lịch.';
+        fb.classList.remove('hidden');
+        return;
+    }
+
+    closeEditScheduleModal();
+    _showSettingsFeedback('Đã cập nhật lịch chạy!', false);
+    await loadSchedules();
+}
+
+async function toggleScheduleEnabled(sched) {
+    const res = await fetch(`/api/schedules/${encodeURIComponent(sched.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !sched.enabled })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        _showSettingsFeedback(data.error || 'Không thể bật lịch do trùng khung giờ với lịch khác.', true);
+        return;
+    }
+    await loadSchedules();
+}
+
+function removeSchedule(id) {
+    const modal = document.getElementById('delete-schedule-modal');
+    if (!modal) return;
+    document.getElementById('delete-modal-id').value = id;
+    modal.classList.remove('hidden');
+}
+
+function closeDeleteScheduleModal() {
+    const modal = document.getElementById('delete-schedule-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function confirmDeleteSchedule() {
+    const id = document.getElementById('delete-modal-id').value;
+    if (!id) return;
+    const res = await fetch(`/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    closeDeleteScheduleModal();
+    if (res.ok) {
+        _showSettingsFeedback('Đã xóa lịch chạy.', false);
+        await loadSchedules();
+    }
+}
+
+let settingsSchedulesAll = [];
+let settingsCurrentPage = 1;
+const SETTINGS_PAGE_SIZE = 6;
+
+async function loadSchedules(resetPage = false) {
+    const filterEl = document.getElementById('filter-camera');
+    const container = document.getElementById('schedules-list');
+    if (!filterEl || !container) return;
+
+    if (resetPage) settingsCurrentPage = 1;
+
+    const camFilter = filterEl.value;
+    const url = camFilter ? `/api/schedules?camera_id=${encodeURIComponent(camFilter)}` : '/api/schedules';
+    const res = await fetch(url);
+    settingsSchedulesAll = await res.json();
+    renderSchedulesPage();
+}
+
+function changeSchedulesPage(delta) {
+    const totalPages = Math.max(1, Math.ceil(settingsSchedulesAll.length / SETTINGS_PAGE_SIZE));
+    settingsCurrentPage = Math.min(totalPages, Math.max(1, settingsCurrentPage + delta));
+    renderSchedulesPage();
+}
+
+function renderSchedulesPage() {
+    const container = document.getElementById('schedules-list');
+    const pagEl = document.getElementById('schedules-pagination');
+    if (!container) return;
+
+    const items = settingsSchedulesAll || [];
+    if (items.length === 0) {
+        container.innerHTML = '<div class="text-center text-slate-400 py-12 text-sm">Chưa có lịch chạy nào được cài đặt.</div>';
+        if (pagEl) pagEl.classList.add('hidden');
+        return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(items.length / SETTINGS_PAGE_SIZE));
+    if (settingsCurrentPage > totalPages) settingsCurrentPage = totalPages;
+    const startIdx = (settingsCurrentPage - 1) * SETTINGS_PAGE_SIZE;
+    const pageItems = items.slice(startIdx, startIdx + SETTINGS_PAGE_SIZE);
+
+    const camNameMap = {};
+    settingsCameras.forEach(c => { camNameMap[c.id] = c.name || c.id; });
+
+    container.innerHTML = pageItems.map(s => {
+        const camLabel = camNameMap[s.camera_id] || s.camera_id;
+        const dateBadges = (s.dates || []).map(d =>
+            `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">${_fmtDisplayDate(d)}</span>`
+        ).join('');
+
+        let statusBadge = '';
+        if (!s.enabled) {
+            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">Đang tắt</span>';
+        } else if (s.is_active_now) {
+            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold">Đang chạy</span>';
+        } else {
+            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold">Đã lên lịch</span>';
+        }
+
+        const schedJson = JSON.stringify(s).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+
+        return `
+            <div class="px-3 py-2.5 rounded border ${s.is_active_now ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-white'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="space-y-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-bold text-slate-800 text-xs">${camLabel}</span>
+                        <span class="text-slate-300">&bull;</span>
+                        <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[11px]">${s.product_id}</span>
+                        <span class="text-slate-300">&bull;</span>
+                        <span class="font-semibold text-slate-700 text-xs">${s.start_time} – ${s.end_time}</span>
+                        ${statusBadge}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1">${dateBadges}</div>
+                </div>
+                <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                    <button type="button" onclick='toggleScheduleEnabled(${schedJson})'
+                        class="px-2.5 py-1 rounded text-[11px] font-medium border ${s.enabled ? 'border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100' : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}">
+                        ${s.enabled ? 'Tạm tắt' : 'Bật lại'}
+                    </button>
+                    <button type="button" onclick='editSchedule(${schedJson})'
+                        class="px-2.5 py-1 rounded text-[11px] font-medium border border-slate-200 text-slate-700 hover:bg-slate-100">
+                        Sửa
+                    </button>
+                    <button type="button" onclick="removeSchedule('${s.id}')"
+                        class="px-2.5 py-1 rounded text-[11px] font-medium border border-rose-200 text-rose-600 hover:bg-rose-50">
+                        Xóa
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    if (pagEl) {
+        if (totalPages <= 1) {
+            pagEl.classList.add('hidden');
+        } else {
+            pagEl.classList.remove('hidden');
+            pagEl.innerHTML = `
+                <span>Hiển thị ${startIdx + 1}–${Math.min(startIdx + SETTINGS_PAGE_SIZE, items.length)} / ${items.length} lịch</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="changeSchedulesPage(-1)" ${settingsCurrentPage <= 1 ? 'disabled' : ''}
+                        class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed">Trước</button>
+                    <span class="px-2 font-semibold">Trang ${settingsCurrentPage}/${totalPages}</span>
+                    <button type="button" onclick="changeSchedulesPage(1)" ${settingsCurrentPage >= totalPages ? 'disabled' : ''}
+                        class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed">Sau</button>
+                </div>
+            `;
+        }
+    }
+}
+
+function filterCameraDropdown(inputId, selectId, triggerChange = false, includeAll = false) {
+    const q = (document.getElementById(inputId)?.value || '').trim().toLowerCase();
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+
+    const matched = settingsCameras.filter(c => {
+        const label = `${c.name || ''} ${c.id || ''}`.toLowerCase();
+        return !q || label.includes(q);
+    });
+
+    const opts = matched.map(c => {
+        const tag = c.is_active ? '' : ' (Chưa kích hoạt)';
+        return `<option value="${c.id}">${c.name || c.id}${tag}</option>`;
+    }).join('');
+
+    sel.innerHTML = (includeAll ? '<option value="">Tất cả các máy</option>' : '') +
+        (opts || '<option value="">-- Không tìm thấy máy --</option>');
+
+    if (matched.length > 0 && q) {
+        sel.value = matched[0].id;
+    }
+    if (triggerChange && typeof sel.onchange === 'function') {
+        sel.onchange();
+    }
+}
+
+async function initSettingsPage() {
+    if (settingsRefreshTimer) {
+        clearInterval(settingsRefreshTimer);
+        settingsRefreshTimer = null;
+    }
+    resetForm(true);
+    await loadSettingsCameras();
+    await loadSchedules(true);
+    settingsRefreshTimer = setInterval(() => {
+        if (document.getElementById('settings-container')) {
+            loadSchedules();
+        } else if (settingsRefreshTimer) {
+            clearInterval(settingsRefreshTimer);
+            settingsRefreshTimer = null;
+        }
+    }, 15000);
+}
+
+let excelPreviewValidItems = [];
+
+function openExcelImportModal() {
+    const modal = document.getElementById('excel-import-modal');
+    if (!modal) return;
+    excelPreviewValidItems = [];
+    const fileInput = document.getElementById('modal-schedule-file');
+    if (fileInput) fileInput.value = '';
+    const feedback = document.getElementById('modal-import-feedback');
+    if (feedback) feedback.classList.add('hidden');
+    const tbody = document.getElementById('excel-preview-tbody');
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">Vui lòng chọn file Excel (.xlsx) hoặc CSV để hiển thị thông tin.</td></tr>';
+    }
+    const summary = document.getElementById('excel-preview-summary');
+    if (summary) summary.textContent = 'Chưa có dữ liệu';
+    const confirmBtn = document.getElementById('btn-confirm-excel-import');
+    if (confirmBtn) confirmBtn.disabled = true;
+    modal.classList.remove('hidden');
+}
+
+function closeExcelImportModal() {
+    const modal = document.getElementById('excel-import-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function previewExcelScheduleFile() {
+    const fileInput = document.getElementById('modal-schedule-file');
+    const feedback = document.getElementById('modal-import-feedback');
+    const tbody = document.getElementById('excel-preview-tbody');
+    const summary = document.getElementById('excel-preview-summary');
+    const confirmBtn = document.getElementById('btn-confirm-excel-import');
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) return;
+
+    excelPreviewValidItems = [];
+    confirmBtn.disabled = true;
+    feedback.classList.add('hidden');
+    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Đang đọc file...</td></tr>';
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+
+    const res = await fetch('/api/schedules/preview', { method: 'POST', body: formData });
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+        feedback.textContent = data.error || 'Không đọc được file.';
+        feedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+        feedback.classList.remove('hidden');
+        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-rose-500">Không có dữ liệu hợp lệ.</td></tr>';
+        summary.textContent = 'Lỗi đọc file';
+        return;
+    }
+
+    const rows = data.rows || [];
+    excelPreviewValidItems = rows.filter(r => r.valid);
+
+    const camNameMap = {};
+    settingsCameras.forEach(c => { camNameMap[c.id] = c.name || c.id; });
+
+    tbody.innerHTML = rows.map(r => {
+        const camLabel = camNameMap[r.camera_id] ? `${camNameMap[r.camera_id]} (${r.camera_id})` : (r.camera_id || '-');
+        const dateStartText = (r.dates || []).map(d => (d.includes('-') && d.split('-').length === 3) ? _fmtDisplayDate(d) : d).join(', ') || '-';
+        let dateEndText = dateStartText;
+        if (r.start_time && r.end_time && r.start_time > r.end_time && (r.dates || []).length === 1 && r.dates[0].includes('-')) {
+            const dObj = new Date(r.dates[0] + 'T00:00:00');
+            dObj.setDate(dObj.getDate() + 1);
+            dateEndText = _fmtDisplayDate(_fmtDateStr(dObj));
+        }
+        const statusHtml = r.valid
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">Hợp lệ</span>'
+            : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold" title="${r.error}">${r.error}</span>`;
+
+        return `
+            <tr class="${r.valid ? '' : 'bg-rose-50/40'}">
+                <td class="px-3 py-2 text-slate-500">${r.row}</td>
+                <td class="px-3 py-2 font-semibold text-slate-800">${camLabel}</td>
+                <td class="px-3 py-2 font-medium text-indigo-700">${r.product_id || '-'}</td>
+                <td class="px-3 py-2 text-slate-700">${dateStartText}</td>
+                <td class="px-3 py-2 text-slate-700">${dateEndText}</td>
+                <td class="px-3 py-2 font-mono text-slate-700">${r.start_time || '-'}</td>
+                <td class="px-3 py-2 font-mono text-slate-700">${r.end_time || '-'}</td>
+                <td class="px-3 py-2">${statusHtml}</td>
+            </tr>
+        `;
+    }).join('');
+
+    summary.textContent = `Tổng ${rows.length} dòng: ${data.valid_count} hợp lệ, ${data.error_count} lỗi/trùng giờ.`;
+    confirmBtn.disabled = excelPreviewValidItems.length === 0;
+    confirmBtn.textContent = `Xác nhận lưu (${excelPreviewValidItems.length} lịch)`;
+}
+
+async function confirmExcelImport() {
+    if (excelPreviewValidItems.length === 0) return;
+    const autoStopEl = document.getElementById('modal-checkbox-auto-stop');
+    const feedback = document.getElementById('modal-import-feedback');
+    const confirmBtn = document.getElementById('btn-confirm-excel-import');
+    confirmBtn.disabled = true;
+
+    const res = await fetch('/api/schedules/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            items: excelPreviewValidItems,
+            auto_stop_on_end: autoStopEl ? autoStopEl.checked : true
+        })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        feedback.textContent = data.error || 'Không thể lưu danh sách lịch.';
+        feedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+        feedback.classList.remove('hidden');
+        confirmBtn.disabled = false;
+        return;
+    }
+
+    closeExcelImportModal();
+    _showSettingsFeedback(`Đã lưu thành công ${data.imported_count} lịch từ file Excel/CSV!`, false);
+    await loadSchedules();
 }

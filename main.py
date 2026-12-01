@@ -21,6 +21,7 @@ os.environ["OMP_WAIT_POLICY"] = "PASSIVE"
 
 from shared.services.config_loader import ConfigLoader
 from shared.services.disk_monitor import DiskMonitor
+from shared.services.machine_scheduler import machine_scheduler
 from shared.inference_engine import InferenceEngine
 from projects.sop_monitoring.processor import FrameProcessor
 from projects.sop_monitoring.core.engines.loader import EngineLoader
@@ -139,6 +140,9 @@ def _start_aggregator_mode(config: dict):
     logger.info("  Waiting for Edge servers to push frames...")
     logger.info("====================================================")
 
+    from app.routes import apply_station_product
+    machine_scheduler.start(processors, apply_station_product, socketio)
+
     socketio.run(flask_app, host=host, port=port,
                  debug=False, use_reloader=False,
                  log_output=True, allow_unsafe_werkzeug=True)
@@ -246,6 +250,9 @@ def _start_full_mode(config: dict):
     logger.info("====================================================")
     logger.info(f"  DASHBOARD IS READY AT: http://{host}:{port}")
     logger.info("====================================================")
+
+    from app.routes import apply_station_product
+    machine_scheduler.start(processors, apply_station_product, socketio)
 
     socketio.run(flask_app, host=host, port=port,
                  debug=False, use_reloader=False,

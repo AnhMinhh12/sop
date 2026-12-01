@@ -23,6 +23,31 @@
 		"downloadPath": "",
 		"downloadExcludePath": [],
 		"default": true
+	},
+	"sftp": {
+		"type": "sftp",
+		"host": "10.0.9.254",
+		// "port": 22,
+		"username": "admin",
+		"password": "Htmp**88",
+		"proxy": false,
+		"upload_on_save": true,
+		"watch": true,
+		"submit_git_before_upload": true,
+		"submit_git_msg": "",
+		"build": "",
+		"compress": true,
+		"remote_unpacked": false,
+		"delete_remote_compress": false,
+		"delete_local_compress": false,
+		"deleteRemote": true,
+		"upload_to_root": true,
+		"distPath": [],
+		"remotePath": "/www/wwwroot/test",
+		"excludePath": [],
+		"downloadPath": "",
+		"downloadExcludePath": [],
+		"default": true
 	}
 	// Reference configuration
 	// Environment name, supports custom names

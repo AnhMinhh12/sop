@@ -691,7 +691,7 @@ class ProductEngine(BaseEngine):
             # Fallback: nếu đã ở bước 1 >= 1.5s sau khi vào khuôn thì tự qua bước để tránh kẹt sang bước 2 do YOLO nhận nhầm SP
             if not self.robot_entered_zone.get(target, False):
                 return False
-            if self._has_finished_product_in_zone(target) and (now - self.step_start_time < 0.5):
+            if self._has_finished_product_in_zone(target):
                 return False
 
             return True
