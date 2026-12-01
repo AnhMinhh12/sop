@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+
+{% block title %}Cài đặt lịch chạy máy - SOP AI MONITORING{% endblock %}
+
+{% block content %}
+<div id="settings-container" class="p-2 lg:p-6 md:max-w-full mx-auto space-y-5">
+    <!-- Header tối giản, phân cấp rõ ràng -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-200">
+        <div>
+            <h1 class="text-xl font-semibold text-slate-800 tracking-tight">Cài đặt lịch chạy máy</h1>
+            <p class="text-xs text-slate-500 mt-0.5">
+                Tự động chuyển mã sản phẩm và bật/tắt giám sát theo khung giờ. Cho phép ghi đè thủ công tạm thời trên
+                Dashboard.
+            </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <a href="/api/schedules/template"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors">
+                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                </svg>
+                Tải file mẫu
+            </a>
+            <button type="button" onclick="openExcelImportModal()"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                </svg>
+                Nhập Excel
+            </button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Form Tạo Lịch Mới (4 cột) -->
+        <div class="lg:col-span-4 bg-white rounded-lg border border-slate-200 p-5 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h2 id="form-title" class="text-sm font-semibold text-slate-800 uppercase tracking-wider">Thêm lịch chạy
+                    mới</h2>
+            </div>
+
+            <input type="hidden" id="editing-schedule-id" value="" />
+
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Máy</label>
+                <div class="relative" id="combo-select-camera">
+                    <input type="hidden" id="select-camera" value="" />
+                    <input type="text" id="input-select-camera" autocomplete="off"
+                        placeholder="Chọn hoặc gõ tên máy..."
+                        onfocus="openCameraCombo('select-camera')"
+                        oninput="filterCameraCombo('select-camera')"
+                        class="w-full h-9 rounded border border-slate-300 bg-white pl-3 pr-8 text-sm text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                    <button type="button" onclick="toggleCameraCombo('select-camera')"
+                        class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </button>
+                    <div id="dropdown-select-camera"
+                        class="hidden absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg py-1 text-sm"></div>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Mã sản phẩm</label>
+                <select id="select-product"
+                    class="w-full h-9 rounded border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                    <option value="">-- Chọn máy trước --</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Ngày bắt đầu</label>
+                    <input type="date" id="input-start-date"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Ngày kết thúc</label>
+                    <input type="date" id="input-end-date"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Từ giờ</label>
+                    <input type="time" id="input-start-time" value="08:00"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Đến giờ</label>
+                    <input type="time" id="input-end-time" value="17:00"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                </div>
+            </div>
+
+            <label class="flex items-center gap-2 cursor-pointer select-none pt-1">
+                <input type="checkbox" id="checkbox-auto-stop" checked
+                    class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" />
+                <span class="text-xs text-slate-600">Tự động tắt giám sát khi hết khung giờ</span>
+            </label>
+
+            <div id="form-feedback" class="hidden rounded px-3 py-2 text-xs font-medium"></div>
+
+            <button type="button" onclick="saveSchedule()"
+                class="w-full h-9 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors">
+                Lưu lịch chạy
+            </button>
+        </div>
+
+        <!-- Danh Sách Lịch Đã Đặt (8 cột) -->
+        <div class="lg:col-span-8 bg-white rounded-lg border border-slate-200 p-5 flex flex-col">
+            <div
+                class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 mb-3 border-b border-slate-100">
+                <h2 class="text-sm font-semibold text-slate-800 uppercase tracking-wider">Danh sách lịch đã đặt</h2>
+                <div class="relative w-56" id="combo-filter-camera">
+                    <input type="hidden" id="filter-camera" value="" />
+                    <input type="text" id="input-filter-camera" autocomplete="off"
+                        placeholder="Tất cả các máy"
+                        onfocus="openCameraCombo('filter-camera')"
+                        oninput="filterCameraCombo('filter-camera')"
+                        class="w-full h-8 rounded border border-slate-300 bg-white pl-2.5 pr-7 text-xs text-slate-700 focus:border-primary focus:outline-none" />
+                    <button type="button" onclick="toggleCameraCombo('filter-camera')"
+                        class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </button>
+                    <div id="dropdown-filter-camera"
+                        class="hidden absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg py-1 text-xs"></div>
+                </div>
+            </div>
+
+            <div id="schedules-list" class="space-y-2 min-h-[200px]">
+                <div class="text-center text-slate-400 py-12 text-xs">Đang tải danh sách lịch...</div>
+            </div>
+            <div id="schedules-pagination"
+                class="hidden pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Nhập Excel & Xem Trước Dữ Liệu -->
+<div id="excel-import-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+    <div
+        class="bg-white rounded-lg border border-slate-200 shadow-lg w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+            <div>
+                <h3 class="text-base font-semibold text-slate-800">Nhập lịch chạy từ file Excel / CSV</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Cột yêu cầu: Máy, Mã, Ngày bắt đầu, Ngày kết thúc, Giờ bắt đầu, Giờ kết thúc.
+                </p>
+            </div>
+            <div class="flex items-center gap-3">
+                <a href="/api/schedules/template" class="text-xs font-medium text-blue-600 hover:underline">Tải file
+                    mẫu</a>
+                <button type="button" onclick="closeExcelImportModal()"
+                    class="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-base font-bold">&times;</button>
+            </div>
+        </div>
+
+        <div class="p-5 space-y-4 overflow-y-auto flex-1">
+            <div
+                class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded bg-slate-50 border border-slate-200">
+                <input type="file" id="modal-schedule-file" accept=".xlsx,.xlsm,.csv"
+                    onchange="previewExcelScheduleFile()"
+                    class="flex-1 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer" />
+                <label class="flex items-center gap-2 cursor-pointer select-none text-xs text-slate-700">
+                    <input type="checkbox" id="modal-checkbox-auto-stop" checked
+                        class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" />
+                    <span>Tự tắt giám sát khi hết giờ</span>
+                </label>
+            </div>
+
+            <div id="modal-import-feedback" class="hidden rounded px-3.5 py-2 text-xs font-medium"></div>
+
+            <div class="border border-slate-200 rounded overflow-hidden">
+                <div class="overflow-x-auto max-h-[45vh]">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0">
+                            <tr>
+                                <th class="px-3 py-2">Dòng</th>
+                                <th class="px-3 py-2">Máy</th>
+                                <th class="px-3 py-2">Mã</th>
+                                <th class="px-3 py-2">Ngày bắt đầu</th>
+                                <th class="px-3 py-2">Ngày kết thúc</th>
+                                <th class="px-3 py-2">Giờ bắt đầu</th>
+                                <th class="px-3 py-2">Giờ kết thúc</th>
+                                <th class="px-3 py-2">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody id="excel-preview-tbody" class="divide-y divide-slate-100 bg-white">
+                            <tr>
+                                <td colspan="7" class="px-4 py-10 text-center text-slate-400">
+                                    Vui lòng chọn file Excel (.xlsx) hoặc CSV để xem trước dữ liệu.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between px-5 py-3.5 border-t border-slate-200 bg-slate-50">
+            <span id="excel-preview-summary" class="text-xs text-slate-500">Chưa có dữ liệu</span>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeExcelImportModal()"
+                    class="px-3.5 py-2 rounded border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50">
+                    Đóng
+                </button>
+                <button id="btn-confirm-excel-import" type="button" onclick="confirmExcelImport()" disabled
+                    class="px-3.5 py-2 rounded bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors">
+                    Xác nhận lưu lịch
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Chỉnh Sửa Lịch Chạy -->
+<div id="edit-schedule-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+    <div class="bg-white rounded-md border border-slate-200 shadow-lg w-full max-w-md overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+            <h3 class="text-base font-semibold text-slate-800">Chỉnh sửa lịch chạy</h3>
+            <button type="button" onclick="closeEditScheduleModal()"
+                class="w-7 h-7 rounded flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-base font-bold">&times;</button>
+        </div>
+        <div class="p-5 space-y-3.5">
+            <input type="hidden" id="edit-modal-id" value="" />
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Máy</label>
+                <select id="edit-modal-camera" onchange="onEditModalCameraChanged()"
+                    class="w-full h-9 rounded border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-primary focus:outline-none"></select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Mã sản phẩm</label>
+                <select id="edit-modal-product"
+                    class="w-full h-9 rounded border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-primary focus:outline-none"></select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Ngày bắt đầu</label>
+                    <input type="date" id="edit-modal-start-date"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Ngày kết thúc</label>
+                    <input type="date" id="edit-modal-end-date"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:outline-none" />
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Từ giờ</label>
+                    <input type="time" id="edit-modal-start-time"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Đến giờ</label>
+                    <input type="time" id="edit-modal-end-time"
+                        class="w-full h-9 rounded border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-primary focus:outline-none" />
+                </div>
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="edit-modal-auto-stop"
+                    class="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary" />
+                <span class="text-xs text-slate-600">Tự động tắt giám sát khi hết khung giờ</span>
+            </label>
+            <div id="edit-modal-feedback"
+                class="hidden rounded px-3 py-2 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200">
+            </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 bg-slate-50">
+            <button type="button" onclick="closeEditScheduleModal()"
+                class="px-3.5 py-2 rounded border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50">Hủy</button>
+            <button type="button" onclick="submitEditScheduleModal()"
+                class="px-3.5 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">Lưu thay
+                đổi</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Xác Nhận Xóa Lịch -->
+<div id="delete-schedule-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+    <div class="bg-white rounded-lg border border-slate-200 shadow-lg w-full max-w-sm overflow-hidden">
+        <div class="p-5 space-y-2">
+            <h3 class="text-sm font-semibold text-slate-800">Xác nhận xóa lịch chạy</h3>
+            <p id="delete-modal-desc" class="text-sm text-slate-600">Bạn có chắc muốn xóa lịch chạy này không? Thao tác
+                này không thể hoàn tác.</p>
+            <input type="hidden" id="delete-modal-id" value="" />
+        </div>
+        <div class="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+            <button type="button" onclick="closeDeleteScheduleModal()"
+                class="px-3.5 py-2 rounded border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50">Hủy</button>
+            <button type="button" onclick="confirmDeleteSchedule()"
+                class="px-3.5 py-2 rounded bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">Xóa
+                lịch</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
