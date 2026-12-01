@@ -84,20 +84,6 @@
     "created_at": "2026-12-01 13:20:15"
   },
   {
-    "id": "b39e1fd4",
-    "camera_id": "machine_07",
-    "product_id": "TFF4040",
-    "dates": [
-      "2026-12-06"
-    ],
-    "start_time": "14:00",
-    "end_time": "22:00",
-    "enabled": true,
-    "auto_stop_on_end": true,
-    "updated_at": "2026-12-01 13:20:15",
-    "created_at": "2026-12-01 13:20:15"
-  },
-  {
     "id": "c74e7ded",
     "camera_id": "machine_08",
     "product_id": "laprap",
