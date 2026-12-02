@@ -35,7 +35,7 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <!-- Form Tạo Lịch Mới (4 cột) -->
-        <div class="lg:col-span-4 bg-white rounded-lg border border-slate-200 p-5 space-y-4">
+        <div class="lg:col-span-4 bg-white rounded-md border border-slate-200 p-5 space-y-4">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                 <h2 id="form-title" class="text-sm font-semibold text-slate-800 uppercase tracking-wider">Thêm lịch chạy
                     mới</h2>
@@ -47,19 +47,19 @@
                 <label class="block text-xs font-medium text-slate-600 mb-1">Máy</label>
                 <div class="relative" id="combo-select-camera">
                     <input type="hidden" id="select-camera" value="" />
-                    <input type="text" id="input-select-camera" autocomplete="off"
-                        placeholder="Chọn hoặc gõ tên máy..."
-                        onfocus="openCameraCombo('select-camera')"
-                        oninput="filterCameraCombo('select-camera')"
+                    <input type="text" id="input-select-camera" autocomplete="off" placeholder="Chọn hoặc gõ tên máy..."
+                        onfocus="openCameraCombo('select-camera')" oninput="filterCameraCombo('select-camera')"
                         class="w-full h-9 rounded border border-slate-300 bg-white pl-3 pr-8 text-sm text-slate-800 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
                     <button type="button" onclick="toggleCameraCombo('select-camera')"
                         class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7">
+                            </path>
                         </svg>
                     </button>
                     <div id="dropdown-select-camera"
-                        class="hidden absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg py-1 text-sm"></div>
+                        class="hidden absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg py-1 text-sm">
+                    </div>
                 </div>
             </div>
 
@@ -112,25 +112,25 @@
         </div>
 
         <!-- Danh Sách Lịch Đã Đặt (8 cột) -->
-        <div class="lg:col-span-8 bg-white rounded-lg border border-slate-200 p-5 flex flex-col">
+        <div class="lg:col-span-8 bg-white rounded-md border border-slate-200 p-5 flex flex-col">
             <div
                 class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 mb-3 border-b border-slate-100">
                 <h2 class="text-sm font-semibold text-slate-800 uppercase tracking-wider">Danh sách lịch đã đặt</h2>
                 <div class="relative w-56" id="combo-filter-camera">
                     <input type="hidden" id="filter-camera" value="" />
-                    <input type="text" id="input-filter-camera" autocomplete="off"
-                        placeholder="Tất cả các máy"
-                        onfocus="openCameraCombo('filter-camera')"
-                        oninput="filterCameraCombo('filter-camera')"
+                    <input type="text" id="input-filter-camera" autocomplete="off" placeholder="Tất cả các máy"
+                        onfocus="openCameraCombo('filter-camera')" oninput="filterCameraCombo('filter-camera')"
                         class="w-full h-8 rounded border border-slate-300 bg-white pl-2.5 pr-7 text-xs text-slate-700 focus:border-primary focus:outline-none" />
                     <button type="button" onclick="toggleCameraCombo('filter-camera')"
                         class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7">
+                            </path>
                         </svg>
                     </button>
                     <div id="dropdown-filter-camera"
-                        class="hidden absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg py-1 text-xs"></div>
+                        class="hidden absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg py-1 text-xs">
+                    </div>
                 </div>
             </div>
 
