@@ -69,16 +69,15 @@ body {
 .toast {
     background: #fff;
     border-left: 6px solid #64748b;
-    padding: 16px 24px;
-    border-radius: 16px;
+    padding: 10px 20px;
+    border-radius: 6px;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
     pointer-events: auto;
     animation: toastIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    min-width: 320px;
-    max-width: 480px;
+    min-width: 420px;
+    max-width: 180px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
     position: relative;
     overflow: hidden;
     transition: all 0.3s ease;
@@ -120,11 +119,10 @@ body {
     background: none;
     border: none;
     color: var(--text-muted);
-    font-size: 1.35rem;
-    font-weight: 700;
+    font-size: 0.5rem;
+    font-weight: 400;
     cursor: pointer;
     transition: all 0.2s ease;
-    padding: 0 4px;
     line-height: 1;
     display: flex;
     align-items: center;
@@ -169,8 +167,8 @@ body {
 }
 
 .toast-title {
-    font-weight: 900;
-    font-size: 0.85rem;
+    font-weight: 700;
+    font-size: 1rem;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -188,15 +186,12 @@ body {
 .toast-body {
     color: var(--text-main);
     font-size: 0.95rem;
-    font-weight: 700;
-    line-height: 1.4;
     letter-spacing: -0.01em;
     margin-top: 2px;
 }
 
 .toast-details {
     font-size: 0.8rem;
-    font-weight: 600;
     color: var(--text-muted);
     background: #f8fafc;
     padding: 10px 14px;

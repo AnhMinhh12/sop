@@ -868,6 +868,8 @@ class ProductEngine(BaseEngine):
             
         elif logic == "dual_task":
             l_zone, r_zone = step.get("left_zone"), step.get("right_zone")
+            if update_status and getattr(self, "last_spin_confirmed_time", 0.0) >= self.step_start_time:
+                return True
             if not update_status:
                 cond1 = self._is_in_zone("left", l_zone, centroid_only=centroid_only, shrink_factor=shrink_factor) and \
                         self._is_in_zone("right", r_zone, centroid_only=centroid_only, shrink_factor=shrink_factor)
@@ -1103,7 +1105,7 @@ class ProductEngine(BaseEngine):
                 self.turntable_state = 'IDLE'
 
             if self.turntable_state == 'IDLE':
-                # Bắt buộc phải ấn cả 2 nút xanh (không chặn bởi tay chạm mép mold khi vươn tới nút)
+                # Bắt buộc phải ấn cả 2 nút xanh cùng lúc
                 if hand_in_btn:
                     self.turntable_state = 'TRIGGERED_WAIT_SPIN'
                     self.turntable_trigger_time = curr_time
