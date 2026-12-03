@@ -72,9 +72,9 @@ test_*.py
 *_test.py
 
 # Configuration
-config/config.yaml
+/config/
 sync_config.jsonc
-config/machine_schedules.json
+
 
 # Environments
 .env.*
