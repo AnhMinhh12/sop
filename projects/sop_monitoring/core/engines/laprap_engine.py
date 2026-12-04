@@ -487,7 +487,7 @@ class ProductEngine(BaseEngine):
                     # Trên bàn lắp giữ bảo thủ để không xóa oan khi nghiêng phôi; vào vung_cat kiểm tra nhanh tất cả slot còn trống
                     view_ok = in_vung_cat or tier_visible or is_full_view or (not is_moving)
                     occluded = self._is_slot_occluded_by_hand(idx, part_box, hands_data)
-                    if can_see_interior and view_ok and not has_loose_pile and not occluded:
+                    if not self.has_completed_screws and can_see_interior and view_ok and not has_loose_pile and not occluded:
                         if self.slot_missing_since[idx] == 0.0:
                             self.slot_missing_since[idx] = now
                         self.slot_missing_frames[idx] += 1

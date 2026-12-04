@@ -1041,7 +1041,7 @@ function renderOverviewGrid(cameras) {
             <div class="overview-info">
                 <div class="overview-header">
                     <span class="overview-name">${cam.name}</span>
-                    <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full text-xs">${cam.current_product || 'SP'}: ${cam.total_products || 0} SP</span>
+                    <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-xs">${cam.current_product || 'SP'}: ${cam.total_products || 0} SP</span>
                 </div>
                 <div id="step-name-${cam.id}" class="overview-step">${cam.monitoring_enabled === false ? 'Đã tắt giám sát' : 'Ready'}</div>
                 <div class="progress-bar-container"><div class="progress-bar"><div id="progress-${cam.id}" class="progress-fill" style="width: 0%"></div></div></div>
@@ -1074,7 +1074,7 @@ function renderStationDetail(cam) {
                 <div class="station-header flex-wrap gap-2">
                     <div class="station-name whitespace-nowrap">${cam.name}</div>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full text-xs whitespace-nowrap">0 SP</span>
+                        <span id="station-product-count-${cam.id}" class="badge-tag bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded text-xs whitespace-nowrap">0 SP</span>
                         <div id="status-${cam.id}" class="status-indicator whitespace-nowrap">${cam.monitoring_enabled === false ? 'ĐÃ TẮT GIÁM SÁT' : 'READY'}</div>
                     </div>
                 </div>
@@ -1197,7 +1197,7 @@ async function toggleMonitoring(event, button) {
         if (!response.ok || !result.success) throw new Error(result.error || 'Không đổi được trạng thái');
         updateMonitoringUI(cameraId, result.monitoring_enabled);
     } catch (error) {
-        alert(error.message);
+        if (typeof showToast === 'function') showToast('Lỗi', error.message, 'danger');
     } finally {
         button.disabled = false;
     }
@@ -1340,7 +1340,7 @@ async function switchProduct(cameraId, productId) {
             // Hiển thị toast thông báo
             if (typeof showToast === 'function') showToast("Thành công", `Đã chuyển đổi sang mã hàng: ${productId}`, "success");
         } else {
-            alert("Lỗi: " + result.error);
+            if (typeof showToast === 'function') showToast('Lỗi', result.error, 'danger');
         }
     } catch (err) {
         console.error("Switch product failed:", err);
@@ -1389,11 +1389,21 @@ async function loadRecentEvents(cameraId) {
  * Hiển thị thông báo Toast
  */
 function showToast(title, message, type = 'info') {
-    const container = document.getElementById('toast-container');
-    if (!container) return;
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+    }
+    container.style.cssText = 'position:fixed;top:20px;right:20px;z-index:99999;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
 
     const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
+    const normType = type === 'error' ? 'danger' : type;
+    toast.className = `toast ${normType}`;
+    const borderColor = normType === 'success' ? '#10b981' : (normType === 'danger' ? '#ef4444' : (normType === 'warning' ? '#f59e0b' : '#3b82f6'));
+    const titleColor = borderColor;
+    toast.style.cssText = `background:#ffffff;border:1px solid #e2e8f0;border-left:5px solid ${borderColor};padding:12px 16px;border-radius:8px;box-shadow:0 10px 25px rgba(0,0,0,0.12);pointer-events:auto;min-width:280px;max-width:420px;display:flex;flex-direction:column;gap:4px;opacity:1;transition:all 0.3s ease;`;
 
     const now = new Date();
     const timeStr = now.getHours().toString().padStart(2, '0') + ':' +
@@ -1401,14 +1411,14 @@ function showToast(title, message, type = 'info') {
         now.getSeconds().toString().padStart(2, '0');
 
     toast.innerHTML = `
-        <div class="toast-header">
-            <span class="toast-title">${title}</span>
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="toast-time">${timeStr}</span>
-                <button class="toast-close" type="button">&times;</button>
+        <div class="toast-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <span class="toast-title" style="font-weight:700;font-size:13px;color:${titleColor};">${title}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span class="toast-time" style="font-size:11px;color:#94a3b8;">${timeStr}</span>
+                <button class="toast-close" type="button" style="background:none;border:none;color:#64748b;font-size:16px;line-height:1;cursor:pointer;">&times;</button>
             </div>
         </div>
-        <div class="toast-body">${message}</div>
+        <div class="toast-body" style="font-size:13px;color:#334155;">${message}</div>
     `;
 
     container.appendChild(toast);
@@ -1827,7 +1837,7 @@ function ensureZoneModal() {
     modal.id = 'zone-editor-modal';
     modal.className = 'hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4';
     modal.innerHTML = `
-        <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl max-w-5xl w-full flex flex-col overflow-hidden text-slate-100">
+        <div class="bg-slate-900 border border-slate-700 rounded shadow-2xl max-w-5xl w-full flex flex-col overflow-hidden text-slate-100">
             <div class="px-5 py-3 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
                 <div class="font-bold text-base flex items-center gap-2">
                     <span>Thiết lập vùng ROI</span>
@@ -1836,18 +1846,18 @@ function ensureZoneModal() {
                     <span class="text-slate-500">·</span>
                     <span id="zone-modal-product-label" class="text-blue-300 text-sm"></span>
                 </div>
-                <button onclick="closeZoneEditorModal()" title="Đóng (Esc)" class="text-slate-400 hover:text-white bg-slate-700/60 hover:bg-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold transition">Esc</button>
+                <button onclick="closeZoneEditorModal()" title="Đóng (Esc)" class="text-slate-400 hover:text-white bg-slate-700/60 hover:bg-slate-700 px-2.5 py-1 rounded text-xs font-semibold transition">Esc</button>
             </div>
             <div class="p-3 bg-slate-800/70 flex flex-wrap items-center gap-3 border-b border-slate-700">
                 <label class="font-semibold text-slate-300 text-sm">Vùng:</label>
-                <select id="zone-modal-select" onchange="onZoneModalSelectChange()" class="bg-slate-900 border border-slate-600 text-slate-100 rounded-lg text-sm py-1.5 px-3 min-w-[180px]"></select>
-                <span id="zone-modal-pt-count" class="text-xs font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg">0 điểm</span>
+                <select id="zone-modal-select" onchange="onZoneModalSelectChange()" class="bg-slate-900 border border-slate-600 text-slate-100 rounded text-sm py-1.5 px-3 min-w-[180px]"></select>
+                <span id="zone-modal-pt-count" class="text-xs font-semibold text-slate-300 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded">0 điểm</span>
                 <span class="text-xs text-slate-400 hidden sm:inline">Chuột trái: Chấm điểm · Chuột phải: Hoàn tác</span>
                 <div class="flex items-center gap-2 ml-auto">
-                    <button onclick="refreshZoneSnapshot()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-lg text-xs font-semibold transition">Chụp lại</button>
-                    <button onclick="clearCurrentModalZone()" class="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold transition">Vẽ lại</button>
-                    <button onclick="deleteModalZoneFromDB()" class="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-semibold transition">Xóa DB</button>
-                    <button onclick="saveModalZonesToDB()" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition">Lưu vùng</button>
+                    <button onclick="refreshZoneSnapshot()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded text-xs font-semibold transition">Chụp lại</button>
+                    <button onclick="clearCurrentModalZone()" class="px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded text-xs font-semibold transition">Vẽ lại</button>
+                    <button onclick="deleteModalZoneFromDB()" class="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded text-xs font-semibold transition">Xóa DB</button>
+                    <button onclick="saveModalZonesToDB()" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-bold transition">Lưu vùng</button>
                 </div>
             </div>
             <div class="p-4 bg-slate-950 flex items-center justify-center overflow-auto" style="min-height: 360px;">
@@ -2002,14 +2012,14 @@ function showZoneConfirm(message, onConfirm) {
         overlay.id = 'zone-confirm-modal';
         overlay.style.cssText = 'position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px;';
         overlay.innerHTML = `
-            <div class="bg-slate-900 border border-slate-700 rounded-xl shadow-2xl max-w-sm w-full overflow-hidden text-slate-100">
+            <div class="bg-slate-900 border border-slate-700 rounded shadow-2xl max-w-sm w-full overflow-hidden text-slate-100">
                 <div class="p-5 border-b border-slate-700">
                     <div class="text-base font-bold text-white mb-1.5">Xác nhận thao tác</div>
                     <div id="zone-confirm-msg" class="text-sm text-slate-300 leading-relaxed"></div>
                 </div>
                 <div class="px-5 py-3 bg-slate-800/80 flex justify-end gap-2">
-                    <button id="zone-confirm-cancel" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition">Hủy</button>
-                    <button id="zone-confirm-ok" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">Xác nhận</button>
+                    <button id="zone-confirm-cancel" class="px-4 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition">Hủy</button>
+                    <button id="zone-confirm-ok" class="px-4 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition">Xác nhận</button>
                 </div>
             </div>
         `;
@@ -2195,7 +2205,7 @@ function renderCalendar() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = day;
-        btn.className = `py-1.5 rounded-lg text-xs font-medium transition-colors ${isSelected
+        btn.className = `py-1.5 rounded text-xs font-medium transition-colors ${isSelected
             ? 'bg-blue-600 text-white font-bold shadow-sm'
             : isToday
                 ? 'bg-blue-50 text-blue-700 border border-blue-300 hover:bg-blue-100'
@@ -2217,7 +2227,7 @@ function renderSelectedChips() {
         return;
     }
     container.innerHTML = sorted.map(d => `
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-medium">
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-blue-700 border border-blue-200 text-xs font-medium">
             ${_fmtDisplayDate(d)}
             <button type="button" onclick="toggleDate('${d}')" class="hover:text-rose-600 font-bold ml-0.5">&times;</button>
         </span>
@@ -2375,7 +2385,7 @@ function _showSettingsFeedback(msg, isError = true) {
     const box = document.getElementById('form-feedback');
     if (!box) return;
     box.textContent = msg;
-    box.className = `rounded-xl px-3.5 py-2.5 text-sm font-medium ${isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+    box.className = `rounded px-3.5 py-2.5 text-sm font-medium ${isError ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
         }`;
     box.classList.remove('hidden');
 }
@@ -2441,11 +2451,14 @@ async function saveSchedule() {
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-        _showSettingsFeedback(data.error || 'Không thể lưu lịch.', true);
+        const errMsg = data.error || 'Không thể lưu lịch.';
+        _showSettingsFeedback(errMsg, true);
+        if (typeof showToast === 'function') showToast('Lỗi', errMsg, 'danger');
         return;
     }
 
     _showSettingsFeedback('Đã thêm lịch chạy mới!', false);
+    if (typeof showToast === 'function') showToast('Thành công', 'Đã thêm lịch chạy mới.', 'success');
     resetForm(false);
     await loadSchedules();
 }
@@ -2542,13 +2555,16 @@ async function submitEditScheduleModal() {
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-        fb.textContent = data.error || 'Không thể cập nhật lịch.';
+        const errMsg = data.error || 'Không thể cập nhật lịch.';
+        fb.textContent = errMsg;
         fb.classList.remove('hidden');
+        if (typeof showToast === 'function') showToast('Lỗi', errMsg, 'danger');
         return;
     }
 
     closeEditScheduleModal();
     _showSettingsFeedback('Đã cập nhật lịch chạy!', false);
+    showToast('Thành công', 'Đã cập nhật lịch chạy.', 'success');
     await loadSchedules();
 }
 
@@ -2560,9 +2576,12 @@ async function toggleScheduleEnabled(sched) {
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-        _showSettingsFeedback(data.error || 'Không thể bật lịch do trùng khung giờ với lịch khác.', true);
+        const errMsg = data.error || 'Không thể bật lịch do trùng khung giờ với lịch khác.';
+        _showSettingsFeedback(errMsg, true);
+        showToast('Lỗi', errMsg, 'danger');
         return;
     }
+    showToast('Thành công', sched.enabled ? 'Đã tạm tắt lịch chạy.' : 'Đã bật lại lịch chạy.', 'success');
     await loadSchedules();
 }
 
@@ -2585,7 +2604,10 @@ async function confirmDeleteSchedule() {
     closeDeleteScheduleModal();
     if (res.ok) {
         _showSettingsFeedback('Đã xóa lịch chạy.', false);
+        showToast('Thành công', 'Đã xóa lịch chạy.', 'success');
         await loadSchedules();
+    } else {
+        showToast('Lỗi', 'Không thể xóa lịch chạy.', 'danger');
     }
 }
 
@@ -2636,16 +2658,16 @@ function renderSchedulesPage() {
     container.innerHTML = pageItems.map(s => {
         const camLabel = camNameMap[s.camera_id] || s.camera_id;
         const dateBadges = (s.dates || []).map(d =>
-            `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px]">${_fmtDisplayDate(d)}</span>`
+            `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-xs">${_fmtDisplayDate(d)}</span>`
         ).join('');
 
         let statusBadge = '';
         if (!s.enabled) {
-            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">Đang tắt</span>';
+            statusBadge = '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-xs font-semibold">Đang tắt</span>';
         } else if (s.is_active_now) {
-            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-semibold">Đang chạy</span>';
+            statusBadge = '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-xs font-semibold">Đang chạy</span>';
         } else {
-            statusBadge = '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-semibold">Đã lên lịch</span>';
+            statusBadge = '<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-700 text-xs font-semibold">Đã lên lịch</span>';
         }
 
         const schedJson = JSON.stringify(s).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
@@ -2656,7 +2678,7 @@ function renderSchedulesPage() {
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-bold text-slate-800 text-xs">${camLabel}</span>
                         <span class="text-slate-300">&bull;</span>
-                        <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-[11px]">${s.product_id}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold text-xs">${s.product_id}</span>
                         <span class="text-slate-300">&bull;</span>
                         <span class="font-semibold text-slate-700 text-xs">${s.start_time} – ${s.end_time}</span>
                         ${statusBadge}
@@ -2665,15 +2687,15 @@ function renderSchedulesPage() {
                 </div>
                 <div class="flex items-center gap-1.5 self-end sm:self-center shrink-0">
                     <button type="button" onclick='toggleScheduleEnabled(${schedJson})'
-                        class="px-2.5 py-1 rounded text-[11px] font-medium border ${s.enabled ? 'border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100' : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}">
+                        class="px-2.5 py-1 rounded text-xs font-medium border ${s.enabled ? 'border-amber-200 text-amber-700 bg-amber-50 hover:bg-amber-100' : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'}">
                         ${s.enabled ? 'Tạm tắt' : 'Bật lại'}
                     </button>
                     <button type="button" onclick='editSchedule(${schedJson})'
-                        class="px-2.5 py-1 rounded text-[11px] font-medium border border-slate-200 text-slate-700 hover:bg-slate-100">
+                        class="px-2.5 py-1 rounded text-xs font-medium border border-slate-200 text-slate-700 hover:bg-slate-100">
                         Sửa
                     </button>
                     <button type="button" onclick="removeSchedule('${s.id}')"
-                        class="px-2.5 py-1 rounded text-[11px] font-medium border border-rose-200 text-rose-600 hover:bg-rose-50">
+                        class="px-2.5 py-1 rounded text-xs font-medium border border-rose-200 text-rose-600 hover:bg-rose-50">
                         Xóa
                     </button>
                 </div>
@@ -2791,7 +2813,7 @@ async function previewExcelScheduleFile() {
 
     if (!res.ok || !data.success) {
         feedback.textContent = data.error || 'Không đọc được file.';
-        feedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+        feedback.className = 'rounded px-4 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
         feedback.classList.remove('hidden');
         tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-rose-500">Không có dữ liệu hợp lệ.</td></tr>';
         summary.textContent = 'Lỗi đọc file';
@@ -2814,8 +2836,8 @@ async function previewExcelScheduleFile() {
             dateEndText = _fmtDisplayDate(_fmtDateStr(dObj));
         }
         const statusHtml = r.valid
-            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">Hợp lệ</span>'
-            : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold" title="${r.error}">${r.error}</span>`;
+            ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold">Hợp lệ</span>'
+            : `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold" title="${r.error}">${r.error}</span>`;
 
         return `
             <tr class="${r.valid ? '' : 'bg-rose-50/40'}">
@@ -2853,14 +2875,17 @@ async function confirmExcelImport() {
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-        feedback.textContent = data.error || 'Không thể lưu danh sách lịch.';
-        feedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+        const errMsg = data.error || 'Không thể lưu danh sách lịch.';
+        feedback.textContent = errMsg;
+        feedback.className = 'rounded px-4 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
         feedback.classList.remove('hidden');
+        showToast('Lỗi', errMsg, 'danger');
         confirmBtn.disabled = false;
         return;
     }
 
     closeExcelImportModal();
     _showSettingsFeedback(`Đã lưu thành công ${data.imported_count} lịch từ file Excel/CSV!`, false);
+    showToast('Thành công', `Đã lưu ${data.imported_count} lịch từ Excel/CSV.`, 'success');
     await loadSchedules();
 }

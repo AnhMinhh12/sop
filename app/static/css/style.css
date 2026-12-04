@@ -70,12 +70,12 @@ body {
     background: #fff;
     border-left: 6px solid #64748b;
     padding: 10px 20px;
-    border-radius: 6px;
+    border-radius: 2px;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
     pointer-events: auto;
     animation: toastIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-    min-width: 420px;
-    max-width: 180px;
+    min-width: 300px;
+    max-width: 0px;
     display: flex;
     flex-direction: column;
     position: relative;

@@ -241,6 +241,9 @@ class MachineScheduler:
             "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 
+        if self._is_schedule_expired(normalized, datetime.now()):
+            return False, "Không thể đặt lịch cho ngày hoặc giờ đã qua.", None
+
         if enabled:
             new_intervals = _expand_schedule_intervals(clean_dates, start_min, end_min)
             with self._lock:
