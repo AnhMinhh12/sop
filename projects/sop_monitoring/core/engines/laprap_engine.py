@@ -20,12 +20,13 @@ class ProductEngine(BaseEngine):
     Quy tắc quản lý chu kỳ:
     - Khi công nhân tạm dừng, ngoảnh nói chuyện, lấy đồ:
       TUYỆT ĐỐI KHÔNG BÁO LỖI (NG), giữ nguyên chu kỳ và tiến độ ốc để công nhân tiếp tục.
-    - Hỗ trợ cả 1 công nhân tự lắp và 2 công nhân phối hợp (phôi đã lắp sẵn ốc từ vung_lay).
-    - Chỉ chốt LỖI (NG) khi:
-      1. Công nhân cất chi tiết thiếu ốc (< 8 ốc) vào VÙNG CẤT thành phẩm bên trái và buông tay.
-      2. Bỏ rơi trạm quá thời gian tối đa (> 50s và vắng mặt > 20s).
-    - Chỉ chốt PASS khi:
-      Đã đủ 8 ốc, đưa vào VÙNG CẤT và buông 2 tay khỏi chi tiết.
+    - Phôi do người phụ lắp sẵn một phần hoặc nhiều ốc:
+      ĐẾM THẬT từng vị trí ốc quan sát được trên phôi đó, cho phép lắp tiếp phần còn thiếu;
+      chỉ khóa đủ 8 ốc (`screw_step_locked = True`) khi thực sự đạt đủ 8 ốc để không bị rớt khi đậy nắp.
+    - Nếu công nhân bỏ phôi đang làm xuống và quay lại vung_lay lấy phôi khác:
+      Reset toàn bộ slots về 0, tuyệt đối không cộng dồn ốc từ phôi trước.
+    - Chỉ chốt PASS/NG khi chính phôi trên tay đi vào vung_cat và buông tay tại đây.
+    - Hỗ trợ đếm chuẩn (+1 hoặc +2) khi cất 2 cái cùng lúc hoặc thả trượt liên tiếp vào vung_cat.
     """
 
     def __init__(self, sop_config: Dict[str, Any]):
@@ -35,31 +36,31 @@ class ProductEngine(BaseEngine):
         self.sop_steps = sop_config.get("steps", [])
         self.config = sop_config.get("config", {"w": 1280, "h": 720})
         self.product_id = "laprap"
-        self.custom_draw_zones = True  # Tự vẽ vùng ROI trực quan theo phong cách hiện đại
+        self.custom_draw_zones = True
 
         # Cấu hình chu kỳ
         self.target_screws = int(sop_config.get("target_screws", 8))
         self.missing_dwell_sec = float(sop_config.get("missing_dwell_sec", 15.0))
         self.max_cycle_time = float(
             sop_config.get("config", {}).get("max_cycle_time_sec")
-            or sop_config.get("max_cycle_time_sec", 50.0)
+            or sop_config.get("max_cycle_time_sec", 35.0)
         )
 
-        # Cấu hình chống ốc rời / ốc lăn & rà soát cuối ở vung_cat (giữ ổn định cho hàng OK)
-        self.slot_confirm_sec = float(sop_config.get("slot_confirm_sec", 0.45))
-        self.slot_confirm_frames = int(sop_config.get("slot_confirm_frames", 4))
-        self.fast_confirm_sec = float(sop_config.get("fast_confirm_sec", 0.15))
-        self.fast_confirm_frames = int(sop_config.get("fast_confirm_frames", 2))
-        self.slot_grace_sec = float(sop_config.get("slot_grace_sec", 0.35))
-        self.slot_clear_sec = float(sop_config.get("slot_clear_sec", 0.85))
-        self.slot_clear_moving_sec = float(sop_config.get("slot_clear_moving_sec", 1.20))
+        # Cấu hình bám vết ốc & kiểm tra tại vung_cat
+        self.slot_confirm_sec = float(sop_config.get("slot_confirm_sec", 0.40))
+        self.slot_confirm_frames = int(sop_config.get("slot_confirm_frames", 3))
+        self.fast_confirm_sec = float(sop_config.get("fast_confirm_sec", 0.12))
+        self.fast_confirm_frames = int(sop_config.get("fast_confirm_frames", 1))
+        self.slot_grace_sec = float(sop_config.get("slot_grace_sec", 0.40))
+        self.slot_clear_sec = float(sop_config.get("slot_clear_sec", 0.80))
+        self.slot_clear_moving_sec = float(sop_config.get("slot_clear_moving_sec", 1.15))
         self.slot_clear_frames = int(sop_config.get("slot_clear_frames", 4))
-        self.cat_clear_sec = float(sop_config.get("cat_clear_sec", 0.35))
+        self.cat_clear_sec = float(sop_config.get("cat_clear_sec", 0.30))
         self.cat_clear_frames = int(sop_config.get("cat_clear_frames", 2))
-        self.max_rel_drift = float(sop_config.get("max_rel_drift", 0.10))
+        self.max_rel_drift = float(sop_config.get("max_rel_drift", 0.12))
 
-        # State machine
-        self.state = "IDLE"  # "IDLE", "ASSEMBLING", "COMPLETED", "VIOLATION"
+        # State machine ("IDLE", "ASSEMBLING", "COMPLETED", "VIOLATION")
+        self.state = "IDLE"
         self.cycle_count = 0
         self.total_good = 0
         self.total_ng = 0
@@ -72,28 +73,31 @@ class ProductEngine(BaseEngine):
         self.part_present_streak = 0
         self.last_update_time = time.time()
 
-        # Tracking vùng ROI
+        # Tracking vùng ROI & chống dính dữ liệu giữa các phôi
         self.in_vung_lay = False
         self.in_vung_cat = False
         self.last_seen_lay_time = 0.0
         self.last_seen_cat_time = 0.0
+        self.empty_hand_in_lay_start = 0.0
+        self.last_part_drop_pos: Optional[Tuple[float, float]] = None
 
         # Tracking điều kiện chốt hoàn thành trong vung_cat
         self.entered_cat_zone = False
         self.entered_cat_incomplete = False
         self.entered_cat_empty = False
         self.cat_release_start = 0.0
-        self.hand_cat_hold_start = 0.0
+        self.pending_cat_units = 1
         self.last_part_cx_norm = 0.5
+        self.last_part_cy_norm = 0.5
 
-        # Tracking chuyển động để lọc găng tay tĩnh (Static Glove Filter)
+        # Tracking chuyển động để lọc găng tay tĩnh
         self.pos_history = []
         self.is_part_moving = False
 
         # Tiến độ bước SOP (6 bước)
         self.current_step_idx = 0
 
-        # Trạng thái kết quả
+        # Trạng thái kết quả & Banner độc lập
         self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
         self.sop_status = "idle"
         self.is_failed = False
@@ -124,6 +128,7 @@ class ProductEngine(BaseEngine):
         self.slot_missing_since = [0.0] * self.target_screws
         self.slot_missing_frames = [0] * self.target_screws
         self.has_completed_screws = False
+        self.screw_step_locked = False
         self.max_simultaneous = 0
         self.loose_pile_detected = False
 
@@ -141,8 +146,8 @@ class ProductEngine(BaseEngine):
         return (px1 + c_long * pw, py1 + c_lat * ph)
 
     def _is_screw_in_slot_pocket(self, slot_idx: int, rel_long: float, rel_lat: float) -> bool:
-        """Kiểm tra ốc nằm bên trong lòng chi tiết (loại rìa mép ngoài nhưng vẫn hỗ trợ xoay nghiêng góc)."""
-        return (0.04 <= rel_long <= 0.96) and (0.04 <= rel_lat <= 0.96)
+        """Kiểm tra ốc nằm bên trong lòng chi tiết (nới biên để hỗ trợ góc nghiêng khi đưa sang trái)."""
+        return (0.02 <= rel_long <= 0.98) and (0.02 <= rel_lat <= 0.98)
 
     def _is_slot_occluded_by_hand(self, slot_idx: int, part_box: List[float],
                                   hands_data: List[Dict]) -> bool:
@@ -153,7 +158,7 @@ class ProductEngine(BaseEngine):
         pw = max(1.0, float(px2 - px1))
         ph = max(1.0, float(py2 - py1))
         sx, sy = self._get_slot_pixel_center(slot_idx, part_box)
-        radius = max(16.0, 0.12 * min(pw, ph))
+        radius = max(18.0, 0.14 * min(pw, ph))
         rx1, ry1, rx2, ry2 = sx - radius, sy - radius, sx + radius, sy + radius
 
         for h in hands_data:
@@ -185,8 +190,8 @@ class ProductEngine(BaseEngine):
         """Kiểm tra có bàn tay công nhân nào đang cầm/chạm vào chi tiết không."""
         if not part_box or not hands_data:
             return False
-        epx1, epy1 = part_box[0] - 30.0, part_box[1] - 30.0
-        epx2, epy2 = part_box[2] + 30.0, part_box[3] + 30.0
+        epx1, epy1 = part_box[0] - 32.0, part_box[1] - 32.0
+        epx2, epy2 = part_box[2] + 32.0, part_box[3] + 32.0
         for h in hands_data:
             hb = h.get("bbox")
             if not hb:
@@ -197,7 +202,7 @@ class ProductEngine(BaseEngine):
 
     @staticmethod
     def _is_screw_on_black_tray(screw_box: List[float], frame: Optional[np.ndarray]) -> bool:
-        """Kiểm tra vùng nền ngay xung quanh ốc có phải nhựa tối màu (khay đen) hay không."""
+        """Kiểm tra vùng nền ngay xung quanh ốc có phải nhựa tối màu (nới ngưỡng chống lóa đèn xưởng)."""
         if frame is None:
             return True
         h, w = frame.shape[:2]
@@ -213,7 +218,36 @@ class ProductEngine(BaseEngine):
         if not np.any(mask):
             return True
         v_ring = np.max(patch, axis=2)[mask]
-        return float(np.mean(v_ring < 130)) >= 0.35
+        return float(np.mean(v_ring < 165)) >= 0.25
+
+    def _count_held_units(
+        self,
+        primary_box: List[float],
+        part_hand_candidates: List[Tuple[float, List[float]]],
+        part_tray_boxes: List[List[float]],
+        hands_data: List[Dict],
+    ) -> int:
+        """
+        Kiểm tra xem công nhân có đang cầm 2 chi tiết cùng lúc đưa vào vùng cất hay không.
+        Trả về 2 nếu phát hiện 2 bounding box sản phẩm tách biệt cùng được bàn tay cầm/kẹp.
+        """
+        units = [primary_box]
+        all_boxes = [b for conf, b in part_hand_candidates if conf >= 0.35] + [
+            tb for tb in part_tray_boxes
+        ]
+        for b in all_boxes:
+            if not self._has_hand_overlap(b, hands_data):
+                continue
+            if all(self._box_iou(b, u) < 0.35 for u in units):
+                bcx, bcy = (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
+                if all(
+                    math.hypot(bcx - (u[0] + u[2]) / 2.0, bcy - (u[1] + u[3]) / 2.0) >= 24.0
+                    for u in units
+                ):
+                    units.append(b)
+                    if len(units) >= 2:
+                        return 2
+        return 1
 
     def _assign_screws_to_slots(
         self,
@@ -224,31 +258,32 @@ class ProductEngine(BaseEngine):
         List[tuple], Dict[int, Tuple[float, float]], bool, set, int, Tuple[int, int, int, float]
     ]:
         """
-        Gom cụm và ánh xạ các ốc phát hiện trên sản phẩm vào 8 vị trí slot theo cấu trúc 3 cụm thực tế:
-        - Cụm Đầu (Tầng 0 - 2 lỗ): rel_long <= 0.28
-        - Cụm Giữa (Tầng 1 & 2 - 4 lỗ): 0.28 < rel_long <= 0.65
-        - Cụm Đuôi (Tầng 3 - 2 lỗ): rel_long > 0.65
-        Đồng thời lọc ốc ngoài khay trên tay (ốc nằm trên part_tray / nền sáng), ốc trùng bbox và cụm ốc rời.
+        Gom cụm và ánh xạ các ốc phát hiện trên sản phẩm trên tay vào 8 vị trí slot:
+        - Cụm Đầu (Tầng 0 - 2 lỗ): rel_long <= 0.26
+        - Cụm Giữa (Tầng 1 & 2 - 4 lỗ): 0.26 < rel_long <= 0.68
+        - Cụm Đuôi (Tầng 3 - 2 lỗ): rel_long > 0.68
         """
         px1, py1, px2, py2 = part_box
         pw = max(1.0, float(px2 - px1))
         ph = max(1.0, float(py2 - py1))
+        pcx_part = (px1 + px2) / 2.0
+        pcy_part = (py1 + py2) / 2.0
 
-        # Lọc các part_tray khác biệt (IoU < 0.60 với part_hand đang cầm) để không hút nhầm ốc ở khay chờ
         distinct_tray_boxes: List[List[float]] = []
         for tb in (part_tray_boxes or []):
-            if self._box_iou(part_box, tb) < 0.60:
+            tcx = (tb[0] + tb[2]) / 2.0
+            tcy = (tb[1] + tb[3]) / 2.0
+            if math.hypot(pcx_part - tcx, pcy_part - tcy) > 0.45 * min(pw, ph) and self._box_iou(part_box, tb) < 0.35:
                 distinct_tray_boxes.append(tb)
 
-        # 1. Lọc ốc nằm gọn trong khay đen trên tay (margin 0px, loại part_tray & nền không phải khay đen)
         raw_on_part = []
         for s_box, s_conf in screws:
             scx = (s_box[0] + s_box[2]) / 2.0
             scy = (s_box[1] + s_box[3]) / 2.0
-            if not (px1 <= scx <= px2 and py1 <= scy <= py2):
+            if not ((px1 - 2.0) <= scx <= (px2 + 2.0) and (py1 - 2.0) <= scy <= (py2 + 2.0)):
                 continue
             if any(
-                (tb[0] - 4.0) <= scx <= (tb[2] + 4.0) and (tb[1] - 4.0) <= scy <= (tb[3] + 4.0)
+                (tb[0] - 2.0) <= scx <= (tb[2] + 2.0) and (tb[1] - 2.0) <= scy <= (tb[3] + 2.0)
                 for tb in distinct_tray_boxes
             ):
                 continue
@@ -260,7 +295,7 @@ class ProductEngine(BaseEngine):
         dedup_on_part = []
         for item in raw_on_part:
             _, _, cx, cy = item
-            if any(math.hypot(cx - k[2], cy - k[3]) < 12.0 for k in dedup_on_part):
+            if any(math.hypot(cx - k[2], cy - k[3]) < 11.0 for k in dedup_on_part):
                 continue
             dedup_on_part.append(item)
 
@@ -284,9 +319,9 @@ class ProductEngine(BaseEngine):
             all_rel_lat.append(rel_lat)
 
             item = (s_box, s_conf, rel_lat, rel_long)
-            if rel_long <= 0.28:
+            if rel_long <= 0.26:
                 top_screws.append(item)
-            elif rel_long <= 0.65:
+            elif rel_long <= 0.68:
                 mid_screws.append(item)
             else:
                 bot_screws.append(item)
@@ -295,7 +330,6 @@ class ProductEngine(BaseEngine):
         span_long = (max(all_rel_long) - min(all_rel_long)) if all_rel_long else 0.0
         span_lat = (max(all_rel_lat) - min(all_rel_lat)) if all_rel_lat else 0.0
 
-        # Kiểm tra cụm ốc rời dồn đống (Loose Pile) toàn thân trước khi lọc nhiễu vùng
         has_loose_pile = False
         if visible_screws >= 5 and span_long < 0.35:
             has_loose_pile = True
@@ -308,9 +342,8 @@ class ProductEngine(BaseEngine):
                 blocked_tiers.add(0)
                 has_loose_pile = True
             elif len(top_screws) == 3:
-                # Nếu có 1 nhiễu ngón tay trắng ở sát mép trên (< 0.09) hoặc conf < 0.52 khi thân trải dài -> giữ 2 con chuẩn
-                valid_top = [x for x in top_screws if x[3] >= 0.09 and x[1] >= 0.52]
-                if len(valid_top) == 2 and span_long >= 0.40:
+                valid_top = [x for x in top_screws if x[3] >= 0.07 and x[1] >= 0.45]
+                if len(valid_top) == 2 and span_long >= 0.38:
                     top_screws = valid_top
                 else:
                     blocked_tiers.add(0)
@@ -319,8 +352,8 @@ class ProductEngine(BaseEngine):
                 blocked_tiers.add(3)
                 has_loose_pile = True
             elif len(bot_screws) == 3:
-                valid_bot = [x for x in bot_screws if x[3] <= 0.91 and x[1] >= 0.52]
-                if len(valid_bot) == 2 and span_long >= 0.40:
+                valid_bot = [x for x in bot_screws if x[3] <= 0.93 and x[1] >= 0.45]
+                if len(valid_bot) == 2 and span_long >= 0.38:
                     bot_screws = valid_bot
                 else:
                     blocked_tiers.add(3)
@@ -329,26 +362,24 @@ class ProductEngine(BaseEngine):
                 blocked_tiers.update({1, 2})
                 has_loose_pile = True
             elif len(mid_screws) == 5:
-                # Lọc 1 nhiễu conf thấp (< 0.48) hoặc lệch rìa ngoài cụm giữa khi toàn thân trải dài
                 valid_mid = sorted(
-                    [x for x in mid_screws if x[1] >= 0.48 and 0.34 <= x[3] <= 0.55],
+                    [x for x in mid_screws if x[1] >= 0.42 and 0.30 <= x[3] <= 0.60],
                     key=lambda x: x[1],
                     reverse=True,
                 )
-                if len(valid_mid) >= 4 and span_long >= 0.40:
+                if len(valid_mid) >= 4 and span_long >= 0.38:
                     mid_screws = valid_mid[:4]
                 else:
                     blocked_tiers.update({1, 2})
 
-        # Phân cụm giữa (4 lỗ) vào Tầng 1 và Tầng 2 một cách linh hoạt theo cấu trúc 2x2
         tier_screws: Dict[int, List[tuple]] = {0: top_screws, 1: [], 2: [], 3: bot_screws}
         mid_sorted = sorted(mid_screws, key=lambda x: x[3])
         if len(mid_sorted) == 4:
             tier_screws[1] = mid_sorted[:2]
             tier_screws[2] = mid_sorted[2:]
         elif len(mid_sorted) == 3:
-            t1 = [x for x in mid_sorted if x[3] <= 0.46]
-            t2 = [x for x in mid_sorted if x[3] > 0.46]
+            t1 = [x for x in mid_sorted if x[3] <= 0.47]
+            t2 = [x for x in mid_sorted if x[3] > 0.47]
             if len(t1) > 2:
                 t2.insert(0, t1.pop())
             elif len(t2) > 2:
@@ -360,7 +391,7 @@ class ProductEngine(BaseEngine):
             tier_screws[2] = mid_sorted[2:]
         else:
             for item in mid_sorted:
-                if item[3] <= 0.46:
+                if item[3] <= 0.47:
                     tier_screws[1].append(item)
                 else:
                     tier_screws[2].append(item)
@@ -383,7 +414,7 @@ class ProductEngine(BaseEngine):
                     current_frame_screws_on_part.append((extra[0], extra[1], slot_base + 1))
             elif len(s_list) == 1:
                 s0 = s_list[0]
-                assigned = slot_base if s0[2] < 0.65 else (slot_base + 1)
+                assigned = slot_base if s0[2] < 0.62 else (slot_base + 1)
                 current_frame_screws_on_part.append((s0[0], s0[1], assigned))
                 observed_slot_coords[assigned] = (s0[3], s0[2])
 
@@ -404,29 +435,44 @@ class ProductEngine(BaseEngine):
                             cluster_info: Tuple[int, int, int, float],
                             in_vung_cat: bool = False) -> None:
         """
-        Cập nhật 8 slot theo cơ chế 2 giai đoạn:
-          1. Trên bàn lắp: Kiểm tra độ đứng yên 2D (long_drift + lat_drift) chống lướt qua;
-             giữ xóa bảo thủ (0.85s / tier_visible) để KHÔNG xóa oan khi xoay nghiêng phôi.
-          2. Rà soát cuối (Final Audit) khi vào vung_cat: Nếu lòng khay còn mở (visible_screws >= 1)
-             và phát hiện slot trống không bị tay che (>= 0.35s / 2 frames) -> Xóa ngay để bắt rơi ốc.
+        Cập nhật 8 slot theo 3 giai đoạn (chỉ tính ốc trên chính phôi đang cầm trên tay):
+          1. Đếm thật từng ốc quan sát được (kể cả phôi do người phụ chuyển có sẵn một phần hoặc nhiều ốc):
+             Bắt nhanh (`fast_confirm`) khi ốc nằm gọn trong lòng chi tiết để không bỏ sót ốc đã lắp sẵn,
+             nhưng KHÔNG tự cộng thêm ốc ảo; nếu người phụ lắp thiếu (ví dụ chỉ 5/8 ốc) thì vẫn giữ đúng 5/8
+             để công nhân lắp tiếp hoặc báo thiếu nếu cất luôn.
+          2. Trên bàn lắp: Kiểm tra độ đứng yên 2D chống lướt qua; nếu chưa khóa đủ ốc và mở lòng khay
+             mà thấy slot trống không bị tay che -> xóa slot đó. Khi đã thực sự đủ 8 ốc và bước sang
+             đậy nắp / khóa bước (`screw_step_locked`), KHÔNG xóa slot khi nắp che kín.
+          3. Rà soát cuối (Final Audit) khi vào vung_cat: Kiểm tra slot trống không bị tay che.
         """
+        if self.screw_step_locked or sum(self.slots) >= self.target_screws:
+            self.screw_step_locked = True
+            self.has_completed_screws = True
+            for idx in range(self.target_screws):
+                if self.slots[idx]:
+                    self.slot_last_seen[idx] = now
+                    self.slot_missing_since[idx] = 0.0
+                    self.slot_missing_frames[idx] = 0
+            return
+
         pw = max(1.0, float(part_box[2] - part_box[0]))
         ph = max(1.0, float(part_box[3] - part_box[1]))
-        # Giữ visible_screws >= 1 để khi công nhân đậy nắp đen kín ốc KHÔNG bị xóa nhầm 8 slot
-        can_see_interior = (visible_screws >= 1) and (min(pw, ph) >= max(55.0, 0.045 * float(w_frame)))
+        can_see_interior = (visible_screws >= 1) and (min(pw, ph) >= max(50.0, 0.04 * float(w_frame)))
         n_top, n_mid, n_bot, span_long = cluster_info
-        is_full_view = (visible_screws >= 3 and span_long >= 0.45)
+        is_full_view = (visible_screws >= 3 and span_long >= 0.42)
 
-        # Chế độ xác nhận nhanh cho phôi đã lắp sẵn ốc từ công nhân phụ
-        is_preassembled_view = (
+        is_early_cycle = (now - self.cycle_start_time) <= 2.5
+        has_partial_or_more_screws = (
             not has_loose_pile
             and not blocked_tiers
-            and visible_screws >= 6
-            and span_long >= 0.45
+            and visible_screws >= 2
         )
-        confirm_sec = self.fast_confirm_sec if is_preassembled_view else self.slot_confirm_sec
-        confirm_frames = self.fast_confirm_frames if is_preassembled_view else self.slot_confirm_frames
-        drift_limit = (self.max_rel_drift * 1.5) if is_preassembled_view else self.max_rel_drift
+
+        # Giai đoạn 1: Nhận diện nhanh các ốc thực sự có trên phôi (phôi người phụ lắp sẵn một phần hoặc đủ)
+        use_fast_confirm = is_early_cycle and has_partial_or_more_screws
+        confirm_sec = self.fast_confirm_sec if use_fast_confirm else self.slot_confirm_sec
+        confirm_frames = self.fast_confirm_frames if use_fast_confirm else self.slot_confirm_frames
+        drift_limit = (self.max_rel_drift * 2.0) if use_fast_confirm else self.max_rel_drift
 
         for idx in range(self.target_screws):
             tier = idx // 2
@@ -436,7 +482,6 @@ class ProductEngine(BaseEngine):
                 self.slot_missing_frames[idx] = 0
 
                 if not self.slots[idx]:
-                    # Chặn cụm ốc rời, vùng tràn ốc hoặc ốc đang lướt lệch ngoài tâm lỗ
                     in_pocket = self._is_screw_in_slot_pocket(idx, rel_long, rel_lat)
                     if has_loose_pile or (tier in blocked_tiers) or (not in_pocket):
                         self.slot_hits[idx] = 0
@@ -448,7 +493,7 @@ class ProductEngine(BaseEngine):
                     if prev_rel is not None:
                         long_drift = abs(rel_long - prev_rel[0])
                         lat_drift = abs(rel_lat - prev_rel[1])
-                        if long_drift > drift_limit or lat_drift > (drift_limit * 1.4):
+                        if long_drift > drift_limit or lat_drift > (drift_limit * 1.5):
                             self.slot_seen_since[idx] = now
                             self.slot_hits[idx] = 1
                         else:
@@ -484,10 +529,9 @@ class ProductEngine(BaseEngine):
                     else:
                         tier_visible = (n_bot >= 1)
 
-                    # Trên bàn lắp giữ bảo thủ để không xóa oan khi nghiêng phôi; vào vung_cat kiểm tra nhanh tất cả slot còn trống
                     view_ok = in_vung_cat or tier_visible or is_full_view or (not is_moving)
                     occluded = self._is_slot_occluded_by_hand(idx, part_box, hands_data)
-                    if not self.has_completed_screws and can_see_interior and view_ok and not has_loose_pile and not occluded:
+                    if can_see_interior and view_ok and not has_loose_pile and not occluded:
                         if self.slot_missing_since[idx] == 0.0:
                             self.slot_missing_since[idx] = now
                         self.slot_missing_frames[idx] += 1
@@ -512,6 +556,10 @@ class ProductEngine(BaseEngine):
                     else:
                         self.slot_missing_since[idx] = 0.0
                         self.slot_missing_frames[idx] = 0
+
+        if sum(self.slots) >= self.target_screws:
+            self.screw_step_locked = True
+            self.has_completed_screws = True
 
     def _is_point_in_zone(self, point: tuple, zone_name: str) -> bool:
         """Kiểm tra tọa độ normalized (x, y) có nằm trong polygon của zone không."""
@@ -543,10 +591,10 @@ class ProductEngine(BaseEngine):
         min_x, min_y, max_y = min(xs), min(ys), max(ys)
         x2 = box[2] / float(w)
         cy = ((box[1] + box[3]) / 2.0) / float(h)
-        return (x2 >= min_x - 0.03) and (min_y - 0.05 <= cy <= max_y)
+        return (x2 >= min_x - 0.04) and (min_y - 0.05 <= cy <= max_y)
 
     def _is_part_in_cat_zone(self, box: Optional[List[float]], w: int, h: int) -> bool:
-        """Kiểm tra sản phẩm đã đưa vào vùng cất (bao gồm ngăn trên cùng sát mép trên vung_cat)."""
+        """Kiểm tra chính tâm của sản phẩm (part_hand) đã đi vào vùng cất bên trái."""
         if not box:
             return False
         if self._is_box_in_zone(box, "vung_cat", w, h):
@@ -555,11 +603,10 @@ class ProductEngine(BaseEngine):
         if not pts:
             return False
         xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
         max_x = max(xs)
         cx = ((box[0] + box[2]) / 2.0) / float(w)
         cy = ((box[1] + box[3]) / 2.0) / float(h)
-        return (cx <= max_x + 0.02) and (0.0 <= cy <= 1.0)
+        return (cx <= max_x + 0.015) and (0.0 <= cy <= 1.0)
 
     def _reset_cat_tracking(self) -> None:
         """Xóa cờ bám vết khi đưa sản phẩm vào vùng cất."""
@@ -567,31 +614,44 @@ class ProductEngine(BaseEngine):
         self.entered_cat_incomplete = False
         self.entered_cat_empty = False
         self.cat_release_start = 0.0
-        self.hand_cat_hold_start = 0.0
+        self.pending_cat_units = 1
 
     def _finalize_pass(self, now: float, log_reason: str) -> None:
-        """Chốt hoàn thành chu kỳ PASS (đủ 8 ốc) sau khi cho qua vùng cất và thả tay."""
-        self.total_good += 1
+        """
+        Chốt hoàn thành chu kỳ PASS (đủ 8 ốc) sau khi cho vào vùng cất và thả tay.
+        Đưa state về ngay IDLE để sẵn sàng bắt phôi kế tiếp (kể cả khi cất liên tiếp 2 cái).
+        """
+        units = max(1, int(self.pending_cat_units))
+        self.total_good += units
         self.last_cycle_duration = round(now - self.cycle_start_time, 1)
-        self.state = "COMPLETED"
-        self.sop_status = "completed"
+
+        self.state = "IDLE"
+        self.sop_status = "idle"
         self.is_failed = False
-        self.current_step_idx = 5
-        self.status_msg = f"Chu kỳ #{self.cycle_count}: PASS (Đã buông tay cất vào khay trái)"
-        self.last_result_banner = (f"CHU KY #{self.cycle_count}: PASS (DU 8 OC)", True)
+        self.violation_type = None
+        self.current_step_idx = 0
+        unit_lbl = f"+{units} SP" if units > 1 else "PASS"
+        self.status_msg = f"Chu kỳ #{self.cycle_count}: {unit_lbl} (Đủ 8 ốc - Đã cất khay trái)"
+        self.last_result_banner = (f"CHU KY #{self.cycle_count}: {unit_lbl} (DU 8 OC)", True)
         self.banner_until = now + 1.5
         self.last_completed_time = now
+        self.part_present_streak = 0
+        self.empty_hand_in_lay_start = 0.0
+        self.last_part_drop_pos = None
+        self._reset_slot_tracking()
         self._reset_cat_tracking()
-        logger.info(f"ProductEngine [laprap]: Cycle #{self.cycle_count} PASS -> {log_reason}")
+        logger.info(f"ProductEngine [laprap]: Cycle #{self.cycle_count} PASS (+{units}) -> {log_reason}")
 
     def _finalize_violation(self, now: float, log_reason: str) -> None:
-        """Chốt kết thúc chu kỳ VIOLATION (thiếu ốc) sau khi cho qua vùng cất và thả tay."""
+        """Chốt kết thúc chu kỳ VIOLATION (thiếu ốc) sau khi cho vào vùng cất và thả tay."""
         curr_count = sum(self.slots)
         self.total_ng += 1
         self.last_cycle_duration = round(now - self.cycle_start_time, 1)
-        self.state = "VIOLATION"
-        self.sop_status = "violation"
+
+        self.state = "IDLE"
+        self.sop_status = "idle"
         self.is_failed = True
+        self.current_step_idx = 0
         self.violation_type = f"Thiếu ốc ({curr_count}/{self.target_screws}) đã cất khay trái"
         self.status_msg = f"Chu kỳ #{self.cycle_count}: NG - Thiếu ốc ({curr_count}/{self.target_screws})"
         self.last_result_banner = (
@@ -600,11 +660,15 @@ class ProductEngine(BaseEngine):
         )
         self.banner_until = now + 2.5
         self.last_completed_time = now
+        self.part_present_streak = 0
+        self.empty_hand_in_lay_start = 0.0
+        self.last_part_drop_pos = None
+        self._reset_slot_tracking()
         self._reset_cat_tracking()
         logger.warning(f"ProductEngine [laprap]: Cycle #{self.cycle_count} VIOLATION -> {log_reason}")
 
     def _finalize_empty_drop(self, now: float, log_reason: str) -> None:
-        """Kết thúc nhanh chu kỳ 0 ốc khi đã cất qua vùng cất và thả tay, sẵn sàng chu kỳ mới."""
+        """Kết thúc nhanh chu kỳ 0 ốc và reset sạch về IDLE để lấy phôi mới."""
         self.last_cycle_duration = round(now - self.cycle_start_time, 1)
         self.state = "IDLE"
         self.sop_status = "idle"
@@ -612,8 +676,9 @@ class ProductEngine(BaseEngine):
         self.violation_type = None
         self.current_step_idx = 0
         self.status_msg = "Sẵn sàng (Chờ phôi mới từ khay phải)"
-        self.banner_until = 0.0
-        self.last_result_banner = None
+        self.part_present_streak = 0
+        self.empty_hand_in_lay_start = 0.0
+        self.last_part_drop_pos = None
         self._reset_slot_tracking()
         self._reset_cat_tracking()
         logger.info(f"ProductEngine [laprap]: Cycle #{self.cycle_count} reset to IDLE -> {log_reason}")
@@ -640,7 +705,7 @@ class ProductEngine(BaseEngine):
         w_frame = self.config.get("w", 1280)
         h_frame = self.config.get("h", 720)
 
-        # 1. Phân loại detections (ưu tiên chọn part_hand thực sự có tay đang cầm; tách riêng part_tray)
+        # 1. Phân loại detections (ưu tiên chọn part_hand thực sự có tay đang cầm)
         part_hand_candidates: List[Tuple[float, List[float]]] = []
         part_tray_boxes: List[List[float]] = []
         screws = []
@@ -660,22 +725,20 @@ class ProductEngine(BaseEngine):
                 if conf >= 0.35:
                     part_tray_boxes.append(b)
             elif c == "screw":
-                # Lọc độ tin cậy >= 0.35 để loại bỏ nhiễu lỗ phôi trống, phản xạ ánh kim và găng tay trắng
-                if conf >= 0.35:
+                if conf >= 0.28:
                     screws.append((b, conf))
 
         part_hand_box = None
-        part_hand_score = 0.0
         has_hand_holding = False
         if part_hand_candidates:
             held_candidates = [
                 (conf, b) for conf, b in part_hand_candidates if self._has_hand_overlap(b, hands_data)
             ]
             if held_candidates:
-                part_hand_score, part_hand_box = max(held_candidates, key=lambda item: item[0])
+                _, part_hand_box = max(held_candidates, key=lambda item: item[0])
                 has_hand_holding = True
             else:
-                part_hand_score, part_hand_box = max(part_hand_candidates, key=lambda item: item[0])
+                _, part_hand_box = max(part_hand_candidates, key=lambda item: item[0])
                 has_hand_holding = False
 
         # 2. Ghi nhận bàn tay công nhân tương tác với chi tiết
@@ -728,13 +791,17 @@ class ProductEngine(BaseEngine):
         current_frame_screws_on_part = []
 
         if part_hand_box is not None and has_hand_holding:
+            was_absent_duration = (now - self.part_absent_start) if self.part_absent_start > 0.0 else 0.0
             if self.part_absent_start > 0.0:
-                self.last_absent_duration = now - self.part_absent_start
+                self.last_absent_duration = was_absent_duration
                 self.part_absent_start = 0.0
+
             self.part_present_streak += 1
             self.last_seen_part_time = now
-            self.last_part_cx_norm = ((part_hand_box[0] + part_hand_box[2]) / 2.0) / float(w_frame)
-            self.hand_cat_hold_start = 0.0
+            curr_cx_norm = ((part_hand_box[0] + part_hand_box[2]) / 2.0) / float(w_frame)
+            curr_cy_norm = ((part_hand_box[1] + part_hand_box[3]) / 2.0) / float(h_frame)
+            self.last_part_cx_norm = curr_cx_norm
+            self.last_part_cy_norm = curr_cy_norm
 
             (
                 current_frame_screws_on_part,
@@ -745,7 +812,75 @@ class ProductEngine(BaseEngine):
                 cluster_info,
             ) = self._assign_screws_to_slots(part_hand_box, screws, part_tray_boxes=part_tray_boxes)
 
-            # Cập nhật 8 slots TRƯỚC khi đánh giá cất khay trái (Final Audit ngay tại vung_cat)
+            # CHỐNG DÍNH ỐC TỪ PHÔI CŨ KHI BỎ XUỐNG LẤY PHÔI KHÁC:
+            # Nếu đã khóa đủ 8 ốc (đang đậy nắp / chuẩn bị cất) thì KHÔNG reset vì nắp che mất ốc
+            if self.state == "ASSEMBLING" and not self.entered_cat_zone and not self.screw_step_locked:
+                picked_new_from_lay = (
+                    (self.empty_hand_in_lay_start > 0.0)
+                    or (
+                        self.part_present_streak <= 2
+                        and part_in_lay
+                        and was_absent_duration >= 0.35
+                    )
+                )
+                switched_to_fewer_screws_part = (
+                    self.part_present_streak <= 3
+                    and was_absent_duration >= 0.45
+                    and sum(self.slots) >= 4
+                    and visible_screws <= 2
+                    and not part_in_cat
+                )
+                if picked_new_from_lay or switched_to_fewer_screws_part:
+                    logger.info(
+                        f"ProductEngine [laprap]: Abandoned previous part (had {sum(self.slots)} screws) "
+                        f"and picked new part (visible={visible_screws}) -> Resetting cycle."
+                    )
+                    self.cycle_count += 1
+                    self.cycle_start_time = now
+                    self.last_cycle_duration = 0.0
+                    self._reset_slot_tracking()
+                    self._reset_cat_tracking()
+                    self.current_step_idx = 1
+
+            self.empty_hand_in_lay_start = 0.0
+
+            # TRƯỜNG HỢP 2: Bắt đầu chu kỳ mới từ IDLE
+            if self.state == "IDLE" and (
+                self.part_present_streak >= 2 or (part_in_lay and has_hand_holding)
+            ):
+                just_finished_in_cat = (
+                    ((now - self.last_completed_time) < 0.30)
+                    and part_in_cat
+                    and (not part_in_lay)
+                )
+                if part_in_cat or self.entered_cat_zone or just_finished_in_cat:
+                    self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
+                else:
+                    # Cho phép nhận phôi mới dù người phụ đã lắp sẵn một phần ốc (visible_screws > 2)
+                    # miễn là có tương tác từ vùng lấy hoặc đang cầm thao tác chủ động
+                    is_from_lay_zone = (self.in_vung_lay or (now - self.last_seen_lay_time < 5.0))
+                    is_active_holding = (has_hand_holding and (is_moving or self.part_present_streak >= 3))
+
+                    if is_from_lay_zone or is_active_holding:
+                        self.state = "ASSEMBLING"
+                        self.sop_status = "processing"
+                        self.cycle_count += 1
+                        self.cycle_start_time = now
+                        self.last_cycle_duration = 0.0
+                        self._reset_slot_tracking()
+                        self.is_failed = False
+                        self.violation_type = None
+                        self._reset_cat_tracking()
+                        self.current_step_idx = 1
+                        self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang lắp ốc (0/{self.target_screws})"
+                        logger.info(
+                            f"ProductEngine [laprap]: Cycle #{self.cycle_count} started "
+                            f"(lay_zone={is_from_lay_zone}, moving={is_moving}, visible={visible_screws})."
+                        )
+                    else:
+                        self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
+
+            # Cập nhật 8 slots trên chính phôi đang cầm trên tay
             if self.state == "ASSEMBLING":
                 self._update_slot_states(
                     now=now,
@@ -761,12 +896,22 @@ class ProductEngine(BaseEngine):
                     in_vung_cat=part_in_cat,
                 )
 
-            self.loose_pile_detected = has_loose_pile
-            has_all_screws = (sum(self.slots) >= self.target_screws and not self.loose_pile_detected)
+            self.loose_pile_detected = has_loose_pile and (not self.screw_step_locked)
+            has_all_screws = (
+                self.screw_step_locked
+                or self.has_completed_screws
+                or (sum(self.slots) >= self.target_screws and not self.loose_pile_detected)
+            )
 
-            # Đánh dấu chi tiết vào VÙNG CẤT (vung_cat) bên trái
+            # Đánh dấu CHÍNH PHÔI TRÊN TAY (part_hand) đi vào VÙNG CẤT (vung_cat) bên trái
             if self.state == "ASSEMBLING":
                 if part_in_cat:
+                    held_units = self._count_held_units(
+                        part_hand_box, part_hand_candidates, part_tray_boxes, hands_data
+                    )
+                    if held_units > self.pending_cat_units:
+                        self.pending_cat_units = held_units
+
                     if has_all_screws:
                         self.entered_cat_zone = True
                         self.entered_cat_incomplete = False
@@ -779,11 +924,10 @@ class ProductEngine(BaseEngine):
                         self.entered_cat_zone = False
                         self.entered_cat_incomplete = False
                         self.entered_cat_empty = True
-                elif self.last_part_cx_norm >= 0.38:
-                    # Chỉ hủy cờ cất khi chi tiết thực sự quay lại giữa bàn / vùng lấy (tránh nhiễu ranh giới vung_cat)
+                elif self.last_part_cx_norm >= 0.36:
                     self._reset_cat_tracking()
 
-            # TRƯỜNG HỢP 1: Sản phẩm đã vào VÙNG CẤT -> Chờ thả tay ra là hoàn thành chu kỳ ngay
+            # TRƯỜNG HỢP 1: Sản phẩm đã vào VÙNG CẤT -> Chờ thả tay ra là chốt ngay
             if self.state == "ASSEMBLING" and (
                 self.entered_cat_zone or self.entered_cat_incomplete or self.entered_cat_empty
             ):
@@ -791,7 +935,7 @@ class ProductEngine(BaseEngine):
                 if hands_released:
                     if self.cat_release_start == 0.0:
                         self.cat_release_start = now
-                    if now - self.cat_release_start >= 0.25:
+                    if now - self.cat_release_start >= 0.20:
                         if self.entered_cat_zone:
                             self._finalize_pass(now, "Released hands in vung_cat.")
                         elif self.entered_cat_incomplete:
@@ -802,66 +946,28 @@ class ProductEngine(BaseEngine):
                     self.cat_release_start = 0.0
                     self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang cất khay trái - Chờ buông 2 tay..."
 
-            # TRƯỜNG HỢP 2: Bắt đầu chu kỳ mới từ IDLE / COMPLETED / VIOLATION
-            # Chỉ chặn nếu chính sản phẩm đang nằm trong vung_cat; tránh khởi tạo chu kỳ ảo ngay sau khi vừa chốt xong ở vung_cat
-            elif self.state in ["IDLE", "COMPLETED", "VIOLATION"] and (
-                self.part_present_streak >= 2 or (part_in_lay and has_hand_holding)
-            ):
-                just_finished = (self.state in ["COMPLETED", "VIOLATION"]) and ((now - self.last_completed_time) < 0.8) and (not part_in_lay)
-                if part_in_cat or self.entered_cat_zone or just_finished:
-                    self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
-                else:
-                    is_fresh_part = (visible_screws <= 2)
-                    is_from_lay_zone = (self.in_vung_lay or (now - self.last_seen_lay_time < 5.0))
-                    is_active_holding = (has_hand_holding and (is_moving or self.part_present_streak >= 3))
-
-                    if is_from_lay_zone or (is_fresh_part and is_active_holding):
-                        self.state = "ASSEMBLING"
-                        self.sop_status = "processing"
-                        self.cycle_count += 1
-                        self.cycle_start_time = now
-                        self.last_cycle_duration = 0.0
-                        self._reset_slot_tracking()
-                        self.is_failed = False
-                        self.violation_type = None
-                        self.banner_until = 0.0
-                        self.last_result_banner = None
-                        self._reset_cat_tracking()
-                        self.current_step_idx = 1
-                        self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang lắp ốc (0/{self.target_screws})"
-                        logger.info(
-                            f"ProductEngine [laprap]: Cycle #{self.cycle_count} started "
-                            f"(lay_zone={is_from_lay_zone}, moving={is_moving}, visible={visible_screws})."
-                        )
-                    else:
-                        if not is_fresh_part:
-                            self.status_msg = f"Chờ cất chi tiết cũ ({visible_screws} ốc) vào khay trái"
-                        else:
-                            self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
-
             self.last_screws_on_part = current_frame_screws_on_part
 
-            # Chỉ lưu thống kê tham khảo, KHÔNG dùng để đếm tiến độ hoặc chốt PASS
             n_sim = len(current_frame_screws_on_part)
             if not has_loose_pile and n_sim > self.max_simultaneous:
                 self.max_simultaneous = n_sim
 
             if self.state == "ASSEMBLING":
-                curr_count = sum(self.slots)
-                self.has_completed_screws = (curr_count >= self.target_screws)
+                curr_count = self.target_screws if self.screw_step_locked else sum(self.slots)
+                self.has_completed_screws = (curr_count >= self.target_screws) or self.screw_step_locked
 
                 if curr_count < 2:
-                    self.current_step_idx = 1   # Bước 2: Lắp ốc vị trí 1 - 2
+                    self.current_step_idx = 1
                 elif curr_count < 4:
-                    self.current_step_idx = 2   # Bước 3: Lắp ốc vị trí 3 - 4
+                    self.current_step_idx = 2
                 elif curr_count < 6:
-                    self.current_step_idx = 3   # Bước 4: Lắp ốc vị trí 5 - 6
+                    self.current_step_idx = 3
                 elif curr_count < 8:
-                    self.current_step_idx = 4   # Bước 5: Lắp ốc vị trí 7 - 8
+                    self.current_step_idx = 4
                 else:
-                    self.current_step_idx = 5   # Bước 6: Hoàn tất & Cất chi tiết
+                    self.current_step_idx = 5
 
-                if curr_count >= self.target_screws:
+                if self.has_completed_screws:
                     if self.entered_cat_zone:
                         self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang cất khay trái - Chờ buông 2 tay..."
                     else:
@@ -875,106 +981,77 @@ class ProductEngine(BaseEngine):
             # --- TRƯỜNG HỢP VẮNG BÓNG CHI TIẾT TRÊN TAY (ABSENT) ---
             if self.part_absent_start == 0.0:
                 self.part_absent_start = now
-            # Giữ streak nếu chỉ mất nhận diện thoáng qua <= 0.35s để không rớt nhịp lấy phôi
-            if self.last_seen_part_time == 0.0 or (now - self.last_seen_part_time > 0.35):
+                self.last_part_drop_pos = (self.last_part_cx_norm, self.last_part_cy_norm)
+
+            if self.last_seen_part_time == 0.0 or (now - self.last_seen_part_time > 0.30):
                 self.part_present_streak = 0
             self.last_screws_on_part = []
             self.loose_pile_detected = False
 
-            # Nếu vừa đưa phôi sang phía trái/vung_cat và thả tay cho vào khay hoặc trượt xuống thùng ở dưới -> đánh dấu đang cất
-            if (
-                self.state == "ASSEMBLING"
-                and not (self.entered_cat_zone or self.entered_cat_incomplete or self.entered_cat_empty)
-            ):
-                slid_to_bin = (self.last_part_cx_norm <= 0.38)
-                if (now - self.last_seen_part_time <= 1.5) and (
-                    (hand_in_cat and self.last_part_cx_norm < 0.60) or slid_to_bin
-                ):
-                    if self.hand_cat_hold_start == 0.0:
-                        self.hand_cat_hold_start = now
-                    if now - self.hand_cat_hold_start >= 0.25:
-                        has_all_screws = (sum(self.slots) >= self.target_screws and not self.loose_pile_detected)
-                        if has_all_screws:
-                            self.entered_cat_zone = True
-                        elif sum(self.slots) > 0:
-                            self.entered_cat_incomplete = True
-                        else:
-                            self.entered_cat_empty = True
-                        self.cat_release_start = 0.0
-                else:
-                    self.hand_cat_hold_start = 0.0
+            if self.state == "ASSEMBLING" and hand_in_lay and (now - self.part_absent_start >= 0.25):
+                if self.empty_hand_in_lay_start == 0.0:
+                    self.empty_hand_in_lay_start = now
 
-            # TRƯỜNG HỢP A/B/Empty: ĐÃ VÀO VÙNG CẤT (vung_cat) VÀ THẢ TAY RA -> HOÀN THÀNH CHU KỲ!
             if self.state == "ASSEMBLING" and (
                 self.entered_cat_zone or self.entered_cat_incomplete or self.entered_cat_empty
             ):
                 if self.cat_release_start == 0.0:
                     self.cat_release_start = now
-                release_wait = 0.25 if not hand_in_cat else 0.50
+                release_wait = 0.20 if not hand_in_cat else 0.40
                 if now - self.cat_release_start >= release_wait:
                     if self.entered_cat_zone:
-                        self._finalize_pass(now, "Absent/released after vung_cat.")
+                        self._finalize_pass(now, "Absent/released after entering vung_cat.")
                     elif self.entered_cat_incomplete:
-                        self._finalize_violation(now, "Absent/released after vung_cat (incomplete).")
+                        self._finalize_violation(now, "Absent/released after entering vung_cat (incomplete).")
                     else:
-                        self._finalize_empty_drop(now, "Absent/released after vung_cat (0 screws).")
+                        self._finalize_empty_drop(now, "Absent/released after entering vung_cat (0 screws).")
 
-            # TRƯỜNG HỢP C: ĐÃ ĐỦ 8 ỐC NHƯNG ĐANG XOAY/ĐÓNG NẸP Ở GIỮA BÀN -> TUYỆT ĐỐI KHÔNG CHỐT PASS, KHÔNG BÁO LỖI!
-            elif self.state == "ASSEMBLING" and self.has_completed_screws:
+            elif (
+                self.state == "ASSEMBLING"
+                and (self.has_completed_screws or self.screw_step_locked)
+                and (
+                    hand_in_cat
+                    or (self.last_seen_cat_time > 0.0 and (now - self.last_seen_cat_time) <= 1.0)
+                    or (self.last_part_cx_norm < 0.38)
+                )
+            ):
+                if self.cat_release_start == 0.0:
+                    self.cat_release_start = now
+                if now - self.cat_release_start >= 0.25:
+                    self._finalize_pass(now, "Completed 8 screws & released near/in vung_cat.")
+
+            elif self.state == "ASSEMBLING" and (self.has_completed_screws or self.screw_step_locked):
                 self.status_msg = f"Chu kỳ #{self.cycle_count}: Đủ 8 ốc - Đóng nẹp & Đưa sang khay trái"
 
-            # TRƯỜNG HỢP D: 0 ỐC: Vắng bóng >= 3.5s -> Reset IDLE (tránh mất bước lấy phôi khi xoay phôi/với ốc)
             elif self.state == "ASSEMBLING" and sum(self.slots) == 0:
-                if now - self.last_seen_part_time >= 3.5:
-                    self._finalize_empty_drop(now, "0 screws absent >= 3.5s.")
+                if now - self.last_seen_part_time >= 3.0:
+                    self._finalize_empty_drop(now, "0 screws absent >= 3.0s.")
 
-            # TRƯỜNG HỢP E: 1-7 ỐC ĐANG LẮP MÀ TẠM DỪNG (NGOẢNH NÓI CHUYỆN, ĐẶT XUỐNG BÀN, LẤY ỐC):
-            # TUYỆT ĐỐI KHÔNG BÁO LỖI (KHÔNG TÍNH NG), GIỮ NGUYÊN CHU KỲ VÀ SLOTS ĐỂ CÔNG NHÂN QUAY LẠI LẮP TIẾP!
             elif self.state == "ASSEMBLING" and (1 <= sum(self.slots) < self.target_screws):
                 curr_count = sum(self.slots)
                 self.status_msg = f"Chu kỳ #{self.cycle_count}: Đang tạm dừng ({curr_count}/{self.target_screws} ốc)"
 
         # Kiểm tra quá thời gian tối đa chu kỳ (Timeout)
         if self.state == "ASSEMBLING" and (now - self.cycle_start_time > self.max_cycle_time):
-            final_screw_count = sum(self.slots)
+            final_screw_count = self.target_screws if self.screw_step_locked else sum(self.slots)
             self.last_cycle_duration = round(now - self.cycle_start_time, 1)
 
             if final_screw_count == 0:
-                self.state = "IDLE"
-                self.sop_status = "idle"
-                self.is_failed = False
-                self.violation_type = None
-                self.current_step_idx = 0
-                self.status_msg = "Sẵn sàng (Chờ phôi mới từ khay phải)"
-                self.banner_until = 0.0
-                self.last_result_banner = None
-                self._reset_slot_tracking()
-                self._reset_cat_tracking()
-                logger.info(
-                    f"ProductEngine [laprap]: Cycle #{self.cycle_count} timeout with 0 screws -> reset to IDLE (NO NG)."
-                )
-            elif final_screw_count >= self.target_screws or self.has_completed_screws:
+                self._finalize_empty_drop(now, "Timeout with 0 screws -> reset to IDLE.")
+            elif final_screw_count >= self.target_screws or self.has_completed_screws or self.screw_step_locked:
                 if self.entered_cat_zone:
-                    self.total_good += 1
-                    self.state = "COMPLETED"
-                    self.sop_status = "completed"
-                    self.is_failed = False
-                    self.current_step_idx = 5
-                    self.status_msg = f"Chu kỳ #{self.cycle_count}: PASS ({final_screw_count}/{self.target_screws} ốc)"
-                    self.banner_until = now + 1.8
-                    self.last_completed_time = now
-                    self.entered_cat_zone = False
-                    self.entered_cat_incomplete = False
-                    self.cat_release_start = 0.0
+                    self._finalize_pass(now, "Timeout while already inside vung_cat with 8 screws.")
+                elif now - self.last_seen_part_time >= 15.0:
+                    self._finalize_empty_drop(now, "Completed 8 screws but never stored in vung_cat (absent > 15s).")
                 else:
                     self.status_msg = f"Chu kỳ #{self.cycle_count}: Đủ 8 ốc - Chờ cất vào khay trái"
             else:
-                # Chỉ chốt quá thời gian nếu công nhân đã thực sự bỏ đi khỏi trạm (vắng mặt liên tục > 20s)
                 if now - self.last_seen_part_time >= 20.0:
                     self.total_ng += 1
-                    self.state = "VIOLATION"
-                    self.sop_status = "violation"
+                    self.state = "IDLE"
+                    self.sop_status = "idle"
                     self.is_failed = True
+                    self.current_step_idx = 0
                     self.violation_type = f"Quá thời gian ({final_screw_count}/{self.target_screws} ốc)"
                     self.status_msg = f"Chu kỳ #{self.cycle_count}: Quá thời gian ({final_screw_count}/{self.target_screws} ốc)"
                     self.last_result_banner = (
@@ -983,9 +1060,8 @@ class ProductEngine(BaseEngine):
                     )
                     self.banner_until = now + 2.5
                     self.last_completed_time = now
-                    self.entered_cat_zone = False
-                    self.entered_cat_incomplete = False
-                    self.cat_release_start = 0.0
+                    self._reset_slot_tracking()
+                    self._reset_cat_tracking()
                     logger.warning(
                         f"ProductEngine [laprap]: Cycle #{self.cycle_count} TIMEOUT VIOLATION (absent > 20s)."
                     )
@@ -996,9 +1072,12 @@ class ProductEngine(BaseEngine):
 
     def get_status(self) -> Dict[str, Any]:
         now = self.last_update_time
-        screw_count = sum(self.slots)
+        screw_count = (
+            self.target_screws
+            if (self.screw_step_locked and self.state == "ASSEMBLING")
+            else sum(self.slots)
+        )
 
-        # Danh sách 6 bước chuẩn SOP đồng bộ với laprap.yaml
         step_names = [
             "Lấy phôi chi tiết (Khay phải)",
             "Lắp ốc vị trí 1 - 2",
@@ -1008,32 +1087,47 @@ class ProductEngine(BaseEngine):
             "Hoàn tất & Cất chi tiết (Khay trái)",
         ]
 
-        # Tự động quay về IDLE sau khi hết thời gian lưu thông báo kết quả
-        if now >= self.banner_until and self.state in ["COMPLETED", "VIOLATION"]:
-            self.state = "IDLE"
-            self.sop_status = "idle"
-            self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
-            self.current_step_idx = 0
+        if now >= self.banner_until and self.last_result_banner is not None:
             self.last_result_banner = None
-            self._reset_slot_tracking()
-            self._reset_cat_tracking()
+            if self.state == "IDLE":
+                self.is_failed = False
+                self.violation_type = None
+                self.status_msg = "Sẵn sàng (Chờ lấy phôi từ khay phải)"
 
         cycle_elapsed = (
             (now - self.cycle_start_time)
             if self.state == "ASSEMBLING"
-            else (self.last_cycle_duration if self.state in ["COMPLETED", "VIOLATION"] else 0.0)
+            else (self.last_cycle_duration if now < self.banner_until else 0.0)
         )
 
-        status_to_report = self.sop_status
+        if self.state == "IDLE" and now < self.banner_until and self.last_result_banner is not None:
+            status_to_report = "completed" if self.last_result_banner[1] else "violation"
+        else:
+            status_to_report = self.sop_status
 
-        # Tính toán step_states và nhãn hiển thị đồng bộ
         if self.state == "IDLE":
-            step_idx = 0
-            step_states = [False] * 6
-            expected_step = "Lấy phôi chi tiết (Khay phải)"
-            detected_label = "Chờ phôi khay phải"
-            cycle_time_left = self.max_cycle_time
-            progress_pct = 0.0
+            if now < self.banner_until and self.last_result_banner is not None:
+                if self.last_result_banner[1]:
+                    step_idx = 5
+                    step_states = [True] * 6
+                    expected_step = "Hoàn tất chu kỳ"
+                    detected_label = f"Hoàn thành đủ {self.target_screws}/{self.target_screws} ốc"
+                    cycle_time_left = max(0.0, self.max_cycle_time - self.last_cycle_duration)
+                    progress_pct = 100.0
+                else:
+                    step_idx = 0
+                    step_states = [False] * 6
+                    expected_step = "Lắp đủ 8 ốc"
+                    detected_label = self.violation_type or "Vi phạm SOP"
+                    cycle_time_left = 0.0
+                    progress_pct = 0.0
+            else:
+                step_idx = 0
+                step_states = [False] * 6
+                expected_step = "Lấy phôi chi tiết (Khay phải)"
+                detected_label = "Chờ phôi khay phải"
+                cycle_time_left = self.max_cycle_time
+                progress_pct = 0.0
         elif self.state == "ASSEMBLING":
             step_idx = self.current_step_idx
             step_states = [i < step_idx for i in range(6)]
@@ -1051,20 +1145,13 @@ class ProductEngine(BaseEngine):
                     detected_label = f"Đủ {self.target_screws} ốc. Đưa sang khay trái"
             cycle_time_left = max(0.0, self.max_cycle_time - cycle_elapsed)
             progress_pct = min(100.0, (screw_count / float(self.target_screws)) * 100.0)
-        elif self.state == "COMPLETED":
-            step_idx = 5
-            step_states = [True] * 6
-            expected_step = "Hoàn tất chu kỳ"
-            detected_label = f"Hoàn thành đủ {self.target_screws}/{self.target_screws} ốc"
-            cycle_time_left = max(0.0, self.max_cycle_time - (self.last_cycle_duration or cycle_elapsed))
-            progress_pct = 100.0
-        else:  # VIOLATION
-            step_idx = self.current_step_idx
-            step_states = [i < step_idx for i in range(6)]
-            expected_step = "Lắp đủ 8 ốc"
-            detected_label = f"Thiếu ốc ({screw_count}/{self.target_screws})"
-            cycle_time_left = 0.0
-            progress_pct = min(100.0, (screw_count / float(self.target_screws)) * 100.0)
+        else:
+            step_idx = 0
+            step_states = [False] * 6
+            expected_step = "Lấy phôi chi tiết (Khay phải)"
+            detected_label = "Chờ phôi khay phải"
+            cycle_time_left = self.max_cycle_time
+            progress_pct = 0.0
 
         return {
             "sop_status": status_to_report,
@@ -1110,8 +1197,11 @@ class ProductEngine(BaseEngine):
         self.last_completed_time = 0.0
         self.in_vung_lay = False
         self.in_vung_cat = False
+        self.empty_hand_in_lay_start = 0.0
+        self.last_part_drop_pos = None
         self._reset_cat_tracking()
         self.last_part_cx_norm = 0.5
+        self.last_part_cy_norm = 0.5
         self.pos_history = []
 
     def draw_hud(self, frame: np.ndarray) -> np.ndarray:
@@ -1121,18 +1211,15 @@ class ProductEngine(BaseEngine):
         # 1. Vẽ 2 VÙNG ROI: VÙNG CẤT (TRÁI) VÀ VÙNG LẤY (PHẢI)
         overlay = frame.copy()
 
-        # 1.1 Vùng cất thành phẩm (Khay bên trái)
         cat_pts_norm = self.zones.get("vung_cat", [])
         if cat_pts_norm:
             cat_pts = np.array([[int(p[0] * w), int(p[1] * h)] for p in cat_pts_norm], dtype=np.int32)
             cat_active = self.in_vung_cat or self.entered_cat_zone
             cat_color = (255, 190, 40) if cat_active else (210, 140, 25)
 
-            # Fill bán trong suốt
             cv2.fillPoly(overlay, [cat_pts], cat_color)
             cv2.polylines(frame, [cat_pts], True, cat_color, 2, cv2.LINE_AA)
 
-            # Text Badge
             min_x = int(np.min(cat_pts[:, 0]))
             min_y = int(np.min(cat_pts[:, 1]))
             badge_lbl = "[VUNG CAT THANH PHAM]"
@@ -1150,18 +1237,15 @@ class ProductEngine(BaseEngine):
                 cv2.LINE_AA,
             )
 
-        # 1.2 Vùng lấy phôi (Khay bên phải)
         lay_pts_norm = self.zones.get("vung_lay", [])
         if lay_pts_norm:
             lay_pts = np.array([[int(p[0] * w), int(p[1] * h)] for p in lay_pts_norm], dtype=np.int32)
             lay_active = self.in_vung_lay
             lay_color = (40, 240, 90) if lay_active else (30, 190, 70)
 
-            # Fill bán trong suốt
             cv2.fillPoly(overlay, [lay_pts], lay_color)
             cv2.polylines(frame, [lay_pts], True, lay_color, 2, cv2.LINE_AA)
 
-            # Text Badge
             min_x = int(np.min(lay_pts[:, 0]))
             min_y = int(np.min(lay_pts[:, 1]))
             badge_lbl = "[VUNG LAY PHOI]"
@@ -1220,12 +1304,11 @@ class ProductEngine(BaseEngine):
         cv2.addWeighted(overlay_bar, 0.8, frame, 0.2, 0, frame)
         cv2.rectangle(frame, (20, 12), (750, 72), (65, 75, 90), 1)
 
-        # Dòng 1: Tiêu đề máy + Trạng thái chu kỳ
         if self.state == "ASSEMBLING":
             if self.entered_cat_zone:
                 state_color = (255, 200, 50)
                 state_str = f"MAY IN-HOT-LAPRAP | CHU KY #{self.cycle_count}: CHO BUONG 2 TAY CAT KHAY TRAI"
-            elif self.has_completed_screws:
+            elif self.has_completed_screws or self.screw_step_locked:
                 state_color = (16, 220, 160)
                 state_str = f"MAY IN-HOT-LAPRAP | CHU KY #{self.cycle_count}: DU 8 OC - DUA SANG KHAY TRAI"
             elif self.loose_pile_detected:
@@ -1238,16 +1321,12 @@ class ProductEngine(BaseEngine):
             else:
                 state_color = (0, 220, 255)
                 state_str = f"MAY IN-HOT-LAPRAP | CHU KY #{self.cycle_count}: DANG LAP RAP"
-        elif self.state == "COMPLETED" or (
-            now < self.banner_until and self.last_result_banner and self.last_result_banner[1]
-        ):
+        elif now < self.banner_until and self.last_result_banner and self.last_result_banner[1]:
             state_color = (16, 200, 100)
-            state_str = f"MAY IN-HOT-LAPRAP | CHU KY #{self.cycle_count}: PASS (DU 8 OC)"
-        elif self.state == "VIOLATION" or (
-            now < self.banner_until and self.last_result_banner and not self.last_result_banner[1]
-        ):
+            state_str = f"MAY IN-HOT-LAPRAP | {self.last_result_banner[0]}"
+        elif now < self.banner_until and self.last_result_banner and not self.last_result_banner[1]:
             state_color = (60, 60, 240)
-            state_str = f"MAY IN-HOT-LAPRAP | CHU KY #{self.cycle_count}: VI PHAM ({self.violation_type or 'THIEU OC'})"
+            state_str = f"MAY IN-HOT-LAPRAP | {self.last_result_banner[0]}"
         else:
             state_color = (160, 165, 175)
             state_str = "MAY IN-HOT-LAPRAP | CHO PHOI KHAY PHAI"
@@ -1264,8 +1343,11 @@ class ProductEngine(BaseEngine):
             cv2.LINE_AA,
         )
 
-        # Dòng 2: Dải 8 ô ốc trực quan [1] [2] ... [8]
-        screw_count = sum(self.slots)
+        screw_count = (
+            self.target_screws
+            if (self.screw_step_locked and self.state == "ASSEMBLING")
+            else sum(self.slots)
+        )
         if self.state == "IDLE":
             screw_count = 0
         bar_x = 32
@@ -1277,7 +1359,8 @@ class ProductEngine(BaseEngine):
         for i in range(self.target_screws):
             bx = bar_x + i * (box_w + spacing)
             by = bar_y
-            if self.slots[i]:
+            slot_lit = self.slots[i] or (self.screw_step_locked and self.state == "ASSEMBLING")
+            if slot_lit:
                 cv2.rectangle(frame, (bx, by), (bx + box_w, by + box_h), (16, 185, 129), -1)
                 cv2.rectangle(frame, (bx, by), (bx + box_w, by + box_h), (50, 230, 160), 1)
                 cv2.putText(
@@ -1304,7 +1387,6 @@ class ProductEngine(BaseEngine):
                     cv2.LINE_AA,
                 )
 
-        # Nhãn tiến độ bên cạnh dải số
         progress_text = f"TIEN DO: {screw_count}/{self.target_screws} OC"
         cv2.putText(
             frame,

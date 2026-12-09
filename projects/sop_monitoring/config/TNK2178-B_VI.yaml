@@ -1,0 +1,64 @@
+station_id: "machine_06"
+station_name: "Station - TNK2178-B_VI"
+
+# Vùng ROI mặc định (có thể vẽ/ghi đè riêng cho từng máy trên DB/Web UI)
+zones:
+  mold: [[0.303, 0.458], [0.595, 0.356], [0.694, 0.836], [0.358, 0.983]]
+  button_right: [[0.167, 0.394], [0.25, 0.361], [0.275, 0.483], [0.178, 0.519]]
+  work_area: [[0.077, 0.206], [0.839, 0.075], [0.902, 0.853], [0.188, 0.961]]
+
+# QUY TRÌNH SOP CHI TIẾT (6 BƯỚC CHO MÃ TNK2178-B_VI - KHÔNG DÙNG BÀN GIỮA)
+steps:
+  # Bước 1: Lấy 2 slide ra (Bắt buộc: còn 2/4 slide trong khuôn)
+  - step_order: 1
+    step_name: "Lấy 2 Slide ra (còn 2/4)"
+    logic: "multi_trigger"
+    required_zone: "mold"
+    active_hand: "any"
+    required_count: 1
+    min_dwell_sec: 0.2
+    expected_slides_exact: 2
+
+    # Bước 2: Lấy sản phẩm ra khỏi khuôn (Bắt buộc: không còn SP trong khuôn)
+  - step_order: 2
+    step_name: "Lấy SP ra khỏi khuôn"
+    logic: "robot_and_zone_absent"
+    required_zone: "mold"
+    min_dwell_sec: 0.2
+
+  # Bước 3: Lấy 2 slide còn lại ra (Bắt buộc: còn 2/4 slide trong khuôn)
+  - step_order: 3
+    step_name: "Lấy 2 Slide còn lại ra (2/4)"
+    logic: "multi_trigger"
+    required_zone: "mold"
+    active_hand: "any"
+    required_count: 1
+    min_dwell_sec: 0.2
+    expected_slides_exact: 2
+
+  # Bước 4: Lắp 2 slide vào khuôn (Bắt buộc: đủ 4/4 slide trong khuôn)
+  - step_order: 4
+    step_name: "Lắp 2 Slide vào khuôn (4/4)"
+    logic: "multi_trigger"
+    required_zone: "mold"
+    active_hand: "any"
+    required_count: 1
+    min_dwell_sec: 0.2
+    expected_slides_min: 4
+
+  # Bước 5: Nhấn nút xanh bên phải (Bắt buộc: mâm xoay phải xoay mới hoàn thành)
+  - step_order: 5
+    step_name: "Nhấn nút xanh"
+    logic: "zone_trigger"
+    required_zone: "button_right"
+    active_hand: "any"
+    min_dwell_sec: 0.0
+
+config:
+  violation_tolerance: 8
+  idle_timeout_frames: 120
+  max_cycle_time_sec: 65.0
+  transition_timeout_sec: 9999.0
+  min_step_dwell_sec: 0.2
+  restart_allowed_until_step: 2
+  downtime_threshold_sec: 300.0
