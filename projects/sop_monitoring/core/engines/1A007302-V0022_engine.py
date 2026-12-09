@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 class ProductEngine(BaseEngine):
     """
-    Engine logic cho mã sản phẩm TK_1A00-V0022 (Trạm 04 - Máy 4).
+    Engine logic cho mã sản phẩm 1A007302-V0022 (Trạm 04 - Máy 4).
     Quy trình gồm 3 bước chuẩn hóa theo chuẩn kiến trúc Máy 4 (tham khảo 639957):
     - Bước 1: Lấy sản phẩm ra khỏi khuôn (zone_trigger: mold)
     - Bước 2: Lắp 2 linh kiện vào khuôn (multi_trigger: mold, required_count: 2)
@@ -22,7 +22,7 @@ class ProductEngine(BaseEngine):
         self.zones = sop_config.get("zones", {})
         self.sop_steps = sop_config.get("steps", [])
         self.config = sop_config.get("config", {"w": 640, "h": 480})
-        self.product_id = "TK_1A00-V0022"
+        self.product_id = "1A007302-V0022"
         self.restart_threshold = self.config.get("restart_allowed_until_step", 1)
         
         # Sắp xếp vùng theo diện tích để ưu tiên kiểm tra vùng nhỏ trước
