@@ -1,0 +1,54 @@
+station_id: "03"
+station_name: "Station 03 - Máy 3 (1A006715-V0122)"
+
+# ĐỊNH NGHĨA CÁC VÙNG ĐA GIÁC (POLYGONS)
+zones:
+  # Khuôn dập / mâm xoay (ở góc dưới bên phải màn hình)
+  mold: [[0.37, 0.628], [0.534, 0.325], [0.722, 0.558], [0.588, 0.944]]
+  # Khung nhỏ tâm khuôn: vị trí sản phẩm nhựa đen nhô lên sau khi ép xong
+  product_popup: [[0.428, 0.522], [0.53, 0.331], [0.683, 0.525], [0.594, 0.75]]
+  # Bàn giữa (hộp chứa 2 linh kiện hạt tròn/bi nhỏ)
+  middle_table: [[0.205, 0.469], [0.358, 0.208], [0.455, 0.311], [0.294, 0.597]]
+  # Nút bấm an toàn bên trái
+  button_left: [[0.42, 0.278], [0.483, 0.208], [0.528, 0.25], [0.436, 0.328]]
+  # Nút bấm an toàn bên phải
+  button_right: [[0.202, 0.625], [0.152, 0.792], [0.217, 0.822], [0.267, 0.65]]
+  # Vùng tham chiếu chọn tay thao tác
+  work_area: [[0.011, 0.644], [0.456, 0.089], [0.878, 0.458], [0.658, 0.969]]
+
+# QUY TRÌNH SOP CHI TIẾT (3 BƯỚC CHO MÃ HÀNG 1A006715-V0122)
+steps:
+  # Bước 1: Lấy sản phẩm ra khỏi khuôn
+  - step_order: 1
+    step_name: "Lấy sản phẩm ra khỏi khuôn"
+    logic: "zone_trigger"
+    active_hand: "any"
+    required_zone: "mold"
+    min_dwell_sec: 0.3
+
+  # Bước 2: Lắp 2 linh kiện vào khuôn (lấy từ bàn giữa, lắp đủ 2 lần vào khuôn)
+  - step_order: 2
+    step_name: "Lắp 2 linh kiện vào khuôn"
+    logic: "multi_trigger"
+    active_hand: "any"
+    source_zone: "middle_table"
+    required_zone: "mold"
+    required_count: 2
+    min_dwell_sec: 0.25
+
+  # Bước 3: 2 tay đồng thời bấm 2 nút khởi động mâm xoay 180 độ
+  - step_order: 3
+    step_name: "2 tay đồng thời bấm 2 nút"
+    logic: "dual_task"
+    left_zone: "button_left"
+    right_zone: "button_right"
+    min_dwell_sec: 0.25
+    max_button_delay_sec: 0.6
+
+config:
+  violation_tolerance: 8
+  idle_timeout_frames: 120
+  transition_timeout_sec: 60.0
+  min_step_dwell_sec: 0.15
+  restart_allowed_until_step: 1
+  max_cycle_time_sec: 60.0
