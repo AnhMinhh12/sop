@@ -28,7 +28,8 @@ class BaseEngine(ABC):
         if not os.path.exists(log_dir):
             os.makedirs(log_dir)
 
-        log_path = os.path.join(log_dir, f"{product_id}_debug.txt")
+        safe_pid = str(product_id).replace("/", "_").replace("\\", "_")
+        log_path = os.path.join(log_dir, f"{safe_pid}_debug.txt")
         timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
 
         try:

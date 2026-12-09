@@ -89,3 +89,6 @@ Thumbs.db
 .DS_Store
 .AppleDouble
 .LSOverride
+
+# Skills
+.agents
