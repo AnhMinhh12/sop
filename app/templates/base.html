@@ -135,7 +135,7 @@
         body.sidebar-collapsed aside .center-on-collapse svg {
             margin-right: 0 !important;
         }
-        body.sidebar-collapsed main {
+        body.sidebar-collapsed main:not(#live-grid-main) {
             margin-left: 5rem !important;
         }
 
@@ -198,7 +198,7 @@
         {% include 'partials/modals.html' %}
     {% endblock %}
     <div id="toast-container" class="toast-container"></div>
-    <script src="{{ url_for('static', filename='js/main.js') }}?v=20261202d"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}?v=20261211b"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

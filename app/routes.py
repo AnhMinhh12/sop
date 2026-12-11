@@ -1,6 +1,8 @@
 import cv2
 import os
 import time
+import base64
+import threading
 from datetime import datetime
 import json
 import psutil
@@ -135,6 +137,130 @@ def video_feed(camera_id):
             'Connection': 'keep-alive',
         }
     )
+
+
+# --- LIVE GRID (XEM TẤT CẢ CAMERA) SOCKET.IO STREAMING ---
+_live_grid_lock = threading.Lock()
+_live_grid_viewers = {}  # {sid: set(camera_ids) | None}
+_live_grid_thread_started = False
+
+
+def _encode_grid_frame_b64(camera_id: str):
+    """Lấy frame mới nhất của camera, resize nhẹ (max width 480) và encode JPEG base64 cho Live Grid."""
+    from app import external_frames
+
+    # 1. Aggregator mode (external push_frame)
+    ext = external_frames.get(camera_id)
+    if ext:
+        frame_bytes = ext.get("frame") if isinstance(ext, dict) else ext
+        if frame_bytes:
+            return base64.b64encode(frame_bytes).decode('ascii')
+
+    # 2. Local AI mode (FrameProcessor)
+    proc = processors.get(camera_id)
+    if proc is None:
+        return None
+
+    frame = None
+    try:
+        with proc.frame_lock:
+            frame = proc.current_processed_frame
+    except AttributeError:
+        frame = proc.get_latest_frame()
+
+    if frame is None:
+        return None
+
+    try:
+        h, w = frame.shape[:2]
+        if w > 480:
+            new_h = max(1, int(h * (480.0 / w)))
+            small = cv2.resize(frame, (480, new_h), interpolation=cv2.INTER_AREA)
+        else:
+            small = frame
+        ok, buf = cv2.imencode('.jpg', small, [int(cv2.IMWRITE_JPEG_QUALITY), 60])
+        if ok:
+            return base64.b64encode(buf.tobytes()).decode('ascii')
+    except Exception:
+        pass
+    return None
+
+
+def _live_grid_broadcast_loop():
+    """Luồng nền phát khung hình Live Grid (~5 FPS) chỉ khi có client đang mở chế độ Xem tất cả."""
+    from app import external_frames
+
+    while True:
+        with _live_grid_lock:
+            viewers_snapshot = {sid: (set(cams) if cams is not None else None) for sid, cams in _live_grid_viewers.items()}
+
+        if not viewers_snapshot:
+            time.sleep(0.5)
+            continue
+
+        all_available = set(processors.keys()) | set(external_frames.keys())
+        needed_cams = set()
+        for cams in viewers_snapshot.values():
+            if cams is None:
+                needed_cams.update(all_available)
+            else:
+                needed_cams.update(cams & all_available)
+
+        encoded_cache = {}
+        for cam_id in needed_cams:
+            b64 = _encode_grid_frame_b64(cam_id)
+            if b64:
+                encoded_cache[cam_id] = b64
+
+        if encoded_cache:
+            for sid, cams in viewers_snapshot.items():
+                target_cams = encoded_cache.keys() if cams is None else (cams & encoded_cache.keys())
+                for cam_id in target_cams:
+                    try:
+                        socketio.emit('live_grid_frame', {
+                            'camera_id': cam_id,
+                            'image': encoded_cache[cam_id]
+                        }, to=sid)
+                    except Exception:
+                        pass
+
+        time.sleep(0.2)  # ~5 FPS cho lưới nhiều camera
+
+
+def _ensure_live_grid_broadcaster():
+    global _live_grid_thread_started
+    with _live_grid_lock:
+        if not _live_grid_thread_started:
+            _live_grid_thread_started = True
+            t = threading.Thread(target=_live_grid_broadcast_loop, daemon=True)
+            t.start()
+
+
+@socketio.on('view_all_cameras')
+def handle_view_all_cameras(data):
+    """Đăng ký hoặc hủy nhận khung hình Live Grid (Xem tất cả camera)."""
+    sid = request.sid
+    enabled = bool((data or {}).get('enabled', False))
+    camera_ids = (data or {}).get('camera_ids')
+
+    if enabled:
+        _ensure_live_grid_broadcaster()
+        with _live_grid_lock:
+            if isinstance(camera_ids, list) and len(camera_ids) > 0:
+                _live_grid_viewers[sid] = set(str(c) for c in camera_ids)
+            else:
+                _live_grid_viewers[sid] = None
+    else:
+        with _live_grid_lock:
+            _live_grid_viewers.pop(sid, None)
+
+
+@socketio.on('disconnect')
+def handle_live_grid_disconnect():
+    """Dọn dẹp viewer khi client ngắt kết nối."""
+    sid = request.sid
+    with _live_grid_lock:
+        _live_grid_viewers.pop(sid, None)
 
 
 @app.route('/api/station/<camera_id>/push_frame', methods=['POST'])
@@ -401,6 +527,13 @@ def get_violation_stats():
     """Thống kê vi phạm theo loại (Tổng tất cả)."""
     counts = EventQueries.get_violation_counts()
     return jsonify(counts)
+
+
+@app.route('/api/machine_stats')
+def get_machine_stats():
+    """Thống kê xếp hạng số lỗi vi phạm theo từng máy trong ngày (cho Live Grid Sidebar)."""
+    target_date = request.args.get('date', time.strftime('%Y-%m-%d'))
+    return jsonify(EventQueries.get_machine_error_stats(target_date))
 
 
 def format_duration_vn(sec):

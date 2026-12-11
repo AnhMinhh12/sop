@@ -49,12 +49,22 @@ async function initDashboard() {
     const historyList = document.getElementById('history-list');
     const statsContainer = document.getElementById('violationPieChart');
 
+    // Dọn dẹp Live Grid nếu đang mở khi chuyển trang SPA
+    if (typeof isLiveGridActive !== 'undefined' && isLiveGridActive && !document.getElementById('live-grid-view')) {
+        closeLiveGrid(true);
+    }
+
     // 1. Nếu là trang Dashboard (Overview)
     if (grid) {
         try {
             const response = await fetch('/api/cameras');
             const cameras = await response.json();
+            window._cachedCameras = cameras;
             renderOverviewGrid(cameras);
+            if (typeof renderLiveGridCells === 'function' && document.getElementById('live-grid-container')) {
+                renderLiveGridCells(cameras);
+                initLiveGridPagination();
+            }
         } catch (err) { console.error("Failed to load cameras:", err); }
     }
 
@@ -1472,6 +1482,11 @@ socket.on('step_update', (data) => {
         }
     }
 
+    // Cập nhật Live Grid nếu đang mở chế độ Xem tất cả
+    if (typeof isLiveGridActive !== 'undefined' && isLiveGridActive && typeof updateLiveGridCellStatus === 'function') {
+        updateLiveGridCellStatus(camera_id, data);
+    }
+
     // Cập nhật Progress Bar & Tiêu đề
     const fill = document.getElementById(`progress-${camera_id}`);
     const label = document.getElementById(`step-name-${camera_id}`);
@@ -1750,9 +1765,38 @@ async function updateSystemHealth() {
     try {
         const response = await fetch('/api/system/health');
         const data = await response.json();
-        if (document.getElementById('cpu-val')) document.getElementById('cpu-val').innerText = `${data.cpu_usage_percent}%`;
-        if (document.getElementById('ram-val')) document.getElementById('ram-val').innerText = `${data.ram_used_mb} MB`;
-        if (document.getElementById('disk-val')) document.getElementById('disk-val').innerText = `${data.disk_free_gb} GB Free`;
+        const appStats = data.app || {};
+        const srvStats = data.server || {};
+
+        const appCpuEl = document.getElementById('app-cpu-val');
+        const appRamEl = document.getElementById('app-ram-val');
+        const srvCpuEl = document.getElementById('cpu-val');
+        const srvRamEl = document.getElementById('ram-val');
+        const srvDiskEl = document.getElementById('disk-val');
+
+        if (appCpuEl && appStats.cpu_percent !== undefined) {
+            appCpuEl.innerText = `${appStats.cpu_percent}%`;
+        }
+        if (appRamEl && appStats.ram_mb !== undefined) {
+            appRamEl.innerText = appStats.ram_mb >= 1024
+                ? `${appStats.ram_gb} GB`
+                : `${Math.round(appStats.ram_mb)} MB`;
+        }
+        if (srvCpuEl) {
+            const cpu = srvStats.cpu_percent !== undefined ? srvStats.cpu_percent : data.cpu_usage_percent;
+            srvCpuEl.innerText = `${cpu}%`;
+        }
+        if (srvRamEl) {
+            if (srvStats.ram_used_gb !== undefined && srvStats.ram_total_gb !== undefined) {
+                srvRamEl.innerText = `${srvStats.ram_used_gb} / ${srvStats.ram_total_gb} GB`;
+            } else {
+                srvRamEl.innerText = `${data.ram_used_mb} MB`;
+            }
+        }
+        if (srvDiskEl) {
+            const disk = srvStats.disk_free_gb !== undefined ? srvStats.disk_free_gb : data.disk_free_gb;
+            srvDiskEl.innerText = `${disk} GB Free`;
+        }
     } catch (err) { }
 }
 
@@ -1775,12 +1819,20 @@ socket.on('violation', (data) => {
         card.classList.add('violation-active');
         setTimeout(() => card.classList.remove('violation-active'), 3000);
     }
+
+    // 3. Cập nhật trạng thái VI PHẠM + xếp hạng lỗi trên Live Grid
+    if (typeof isLiveGridActive !== 'undefined' && isLiveGridActive && typeof flashLiveGridViolation === 'function') {
+        flashLiveGridViolation(camera_id);
+    }
 });
 
 // --- LẮNG NGHE THAY ĐỔI TRẠNG THÁI BẬT/TẮT GIÁM SÁT REALTIME ---
 socket.on('monitoring_status_changed', (data) => {
     if (data && data.camera_id !== undefined && data.monitoring_enabled !== undefined) {
         updateMonitoringUI(data.camera_id, data.monitoring_enabled);
+        if (typeof isLiveGridActive !== 'undefined' && isLiveGridActive && typeof updateLiveGridMonitoringBadge === 'function') {
+            updateLiveGridMonitoringBadge(data.camera_id, data.monitoring_enabled);
+        }
     }
 });
 
@@ -2889,3 +2941,358 @@ async function confirmExcelImport() {
     showToast('Thành công', `Đã lưu ${data.imported_count} lịch từ Excel/CSV.`, 'success');
     await loadSchedules();
 }
+
+/* ============================================================
+ * LIVE GRID: XEM TẤT CẢ CAMERA (12 CAMERA / TRANG)
+ * ============================================================ */
+let isLiveGridActive = false;
+const LG_PER_PAGE = 12;
+const LG_STORAGE_PAGE = 'sop.lg.page';
+let _lgCells = [];
+let _lgCurrentPage = 1;
+let _lgStatsRefreshTimer = null;
+const _lgViolationFlashUntil = new Map();
+
+function getLiveGridEls() {
+    return {
+        view: document.getElementById('live-grid-view'),
+        sidebar: document.getElementById('live-grid-sidebar'),
+        main: document.getElementById('live-grid-main'),
+        container: document.getElementById('live-grid-container'),
+        prevBtn: document.getElementById('lg-prev'),
+        nextBtn: document.getElementById('lg-next'),
+        pageInfo: document.getElementById('live-grid-page-info'),
+    };
+}
+
+function renderLiveGridCells(cameras) {
+    const container = document.getElementById('live-grid-container');
+    if (!container) return;
+
+    if (!Array.isArray(cameras) || cameras.length === 0) {
+        container.innerHTML = '<div class="col-span-full text-center py-16 text-slate-400 text-xs font-semibold uppercase tracking-widest">Không có camera nào được cấu hình</div>';
+        _lgCells = [];
+        return;
+    }
+
+    container.innerHTML = cameras.map(cam => {
+        const isOff = cam.monitoring_enabled === false;
+        const initStatusText = isOff ? 'ĐÃ TẮT' : 'AN TOÀN';
+        const initDotClass = isOff ? 'bg-slate-400' : 'bg-emerald-400';
+        const fallbackImg = cam.illustration || '';
+
+        return `
+            <div class="live-grid-cell relative bg-black cursor-pointer overflow-hidden group rounded-lg shadow-sm border border-slate-200"
+                 style="aspect-ratio: 16 / 9;"
+                 data-cam-id="${cam.id}" data-cam-name="${cam.name || cam.id}"
+                 onclick="openStationFromLiveGrid('${cam.id}')">
+                <div class="relative w-full h-full bg-black flex items-center justify-center overflow-hidden">
+                    <img id="grid-feed-${cam.id}" src="${fallbackImg}"
+                         class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                         alt="${cam.name || cam.id}" />
+
+                    <div id="grid-loading-${cam.id}" class="absolute inset-0 bg-slate-900/45 flex items-center justify-center pointer-events-none z-10">
+                        <span class="px-2.5 py-1 rounded-full bg-black/60 border border-white/15 text-[9px] font-semibold text-white/80 uppercase tracking-widest">
+                            Đang kết nối...
+                        </span>
+                    </div>
+
+                    <div class="absolute top-1.5 left-1.5 z-20 max-w-[calc(100%-0.75rem)]">
+                        <div class="px-1.5 py-0.5 bg-black/60 backdrop-blur-md border border-white/15 rounded flex items-center gap-1.5 shadow-md">
+                            <span id="grid-live-indicator-${cam.id}" class="h-1.5 w-1.5 rounded-full ${initDotClass} flex-shrink-0"></span>
+                            <span class="text-[9px] font-semibold text-white uppercase tracking-tight truncate">${cam.name || cam.id}</span>
+                        </div>
+                    </div>
+
+                    <div class="absolute bottom-1.5 right-1.5 z-20">
+                        <span id="grid-live-status-${cam.id}" class="px-2 py-0.5 bg-black/60 backdrop-blur-md border border-white/15 rounded-full text-[8px] font-semibold text-white uppercase tracking-widest shadow-md transition-all">
+                            ${initStatusText}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    _lgCells = Array.from(container.querySelectorAll('.live-grid-cell'));
+}
+
+async function showLiveGrid() {
+    const els = getLiveGridEls();
+    if (!els.view) return;
+
+    if (_lgCells.length === 0) {
+        try {
+            const cameras = Array.isArray(window._cachedCameras) && window._cachedCameras.length > 0
+                ? window._cachedCameras
+                : await (await fetch('/api/cameras')).json();
+            window._cachedCameras = cameras;
+            renderLiveGridCells(cameras);
+            initLiveGridPagination();
+        } catch (err) {
+            console.error("Failed to load cameras for live grid:", err);
+        }
+    }
+
+    isLiveGridActive = true;
+    els.view.classList.remove('hidden');
+
+    const mainSidebar = document.getElementById('main-sidebar');
+    const mainHeader = document.getElementById('main-header');
+    if (mainSidebar) mainSidebar.classList.add('hidden');
+    if (mainHeader) mainHeader.classList.add('hidden');
+
+    const picker = document.getElementById('live-grid-date-picker');
+    if (picker) {
+        const now = new Date();
+        const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        picker.value = localDate;
+        updateLiveGridStats();
+    }
+
+    _lgCurrentPage = 1;
+    try { localStorage.setItem(LG_STORAGE_PAGE, '1'); } catch (e) { }
+    requestAnimationFrame(() => {
+        renderLiveGridPage();
+    });
+}
+
+function closeLiveGrid(silent = false) {
+    isLiveGridActive = false;
+    const view = document.getElementById('live-grid-view');
+    if (view) view.classList.add('hidden');
+
+    if (!silent) {
+        const mainSidebar = document.getElementById('main-sidebar');
+        const mainHeader = document.getElementById('main-header');
+        if (mainSidebar) mainSidebar.classList.remove('hidden');
+        if (mainHeader) mainHeader.classList.remove('hidden');
+    }
+
+    if (socket) {
+        socket.emit('view_all_cameras', { enabled: false });
+    }
+}
+
+function toggleLiveGridSidebar() {
+    const sidebar = document.getElementById('live-grid-sidebar');
+    if (sidebar) {
+        sidebar.classList.toggle('lg-collapsed');
+    }
+}
+
+function openStationFromLiveGrid(cameraId) {
+    closeLiveGrid(false);
+    window.location.href = `/station/${cameraId}`;
+}
+
+async function updateLiveGridStats() {
+    const picker = document.getElementById('live-grid-date-picker');
+    const listContainer = document.getElementById('machine-ranking-container');
+    if (!picker || !listContainer) return;
+
+    const date = picker.value;
+    try {
+        const res = await fetch(`/api/machine_stats?date=${encodeURIComponent(date)}`);
+        const data = await res.json();
+
+        const totalEl = document.getElementById('live-grid-total-errors');
+        if (totalEl) totalEl.innerText = data.total_today ?? 0;
+
+        const machines = Array.isArray(data.machines) ? data.machines : [];
+        if (machines.length === 0) {
+            listContainer.innerHTML = '<p class="text-slate-400 text-[9px] text-center py-12 uppercase font-semibold tracking-widest italic">Không có dữ liệu vi phạm</p>';
+            return;
+        }
+
+        const maxCount = Math.max(...machines.map(m => m.count || 0)) || 1;
+        listContainer.innerHTML = machines.map(m => {
+            const count = m.count || 0;
+            const percentage = (count / maxCount) * 100;
+            const isZero = count === 0;
+            return `
+                <div onclick="openStationFromLiveGrid('${m.id}')"
+                     class="bg-white p-2.5 rounded-xl border border-slate-100 hover:border-primary/30 hover:shadow-md transition-all cursor-pointer group">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <span class="text-[10px] font-medium text-slate-800 uppercase tracking-tight truncate flex-1 group-hover:text-primary transition-colors">${m.name}</span>
+                        <span class="text-[11px] font-bold ${isZero ? 'text-slate-300' : 'text-red-500'} flex-shrink-0">${count}</span>
+                    </div>
+                    <div class="h-1 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full ${isZero ? 'bg-slate-200' : 'bg-gradient-to-r from-primary to-indigo-500'} transition-all duration-700 rounded-full" style="width: ${percentage}%"></div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        console.error("Error updating live grid stats:", e);
+    }
+}
+
+function renderLiveGridPage() {
+    const els = getLiveGridEls();
+    if (!els.container) return;
+
+    _lgCells = Array.from(els.container.querySelectorAll('.live-grid-cell'));
+    const total = _lgCells.length;
+    const totalPages = Math.max(1, Math.ceil(total / LG_PER_PAGE));
+    if (_lgCurrentPage > totalPages) _lgCurrentPage = totalPages;
+    if (_lgCurrentPage < 1) _lgCurrentPage = 1;
+
+    const start = (_lgCurrentPage - 1) * LG_PER_PAGE;
+    const end = start + LG_PER_PAGE;
+    const visibleCamIds = [];
+
+    _lgCells.forEach((cell, idx) => {
+        if (idx >= start && idx < end) {
+            cell.style.display = '';
+            if (cell.dataset.camId) visibleCamIds.push(cell.dataset.camId);
+        } else {
+            cell.style.display = 'none';
+        }
+    });
+
+    if (els.pageInfo) {
+        const showFrom = total === 0 ? 0 : start + 1;
+        const showTo = Math.min(end, total);
+        els.pageInfo.textContent = total === 0
+            ? 'Không có camera'
+            : `Trang ${_lgCurrentPage}/${totalPages} • ${showFrom}–${showTo} / ${total}`;
+    }
+
+    if (els.prevBtn) els.prevBtn.disabled = _lgCurrentPage <= 1;
+    if (els.nextBtn) els.nextBtn.disabled = _lgCurrentPage >= totalPages;
+
+    try { localStorage.setItem(LG_STORAGE_PAGE, String(_lgCurrentPage)); } catch (e) { }
+
+    if (isLiveGridActive && socket) {
+        socket.emit('view_all_cameras', { enabled: true, camera_ids: visibleCamIds });
+    }
+}
+
+function initLiveGridPagination() {
+    const els = getLiveGridEls();
+    if (!els.container) return;
+
+    _lgCells = Array.from(els.container.querySelectorAll('.live-grid-cell'));
+    _lgCurrentPage = parseInt(localStorage.getItem(LG_STORAGE_PAGE) || '1', 10) || 1;
+
+    if (els.prevBtn && !els.prevBtn.dataset.lgBound) {
+        els.prevBtn.dataset.lgBound = '1';
+        els.prevBtn.addEventListener('click', () => {
+            if (_lgCurrentPage > 1) {
+                _lgCurrentPage--;
+                renderLiveGridPage();
+            }
+        });
+    }
+    if (els.nextBtn && !els.nextBtn.dataset.lgBound) {
+        els.nextBtn.dataset.lgBound = '1';
+        els.nextBtn.addEventListener('click', () => {
+            const totalPages = Math.ceil(_lgCells.length / LG_PER_PAGE);
+            if (_lgCurrentPage < totalPages) {
+                _lgCurrentPage++;
+                renderLiveGridPage();
+            }
+        });
+    }
+
+    renderLiveGridPage();
+}
+
+function updateLiveGridCellStatus(cameraId, data) {
+    const statusEl = document.getElementById(`grid-live-status-${cameraId}`);
+    const indicatorEl = document.getElementById(`grid-live-indicator-${cameraId}`);
+    if (!statusEl && !indicatorEl) return;
+
+    // Giữ hiệu ứng VI PHẠM trong 4 giây khi vừa xảy ra lỗi
+    const flashUntil = _lgViolationFlashUntil.get(cameraId) || 0;
+    if (Date.now() < flashUntil) return;
+
+    const isOff = data.status_msg === 'Đã tắt giám sát';
+    const isStopped = !!data.is_machine_stopped;
+    const isViolation = data.sop_status === 'violation';
+
+    if (isOff) {
+        if (statusEl) {
+            statusEl.innerText = 'ĐÃ TẮT';
+            statusEl.className = 'px-2 py-0.5 bg-slate-800/75 backdrop-blur-md border border-white/15 rounded-full text-[8px] font-semibold text-slate-300 uppercase tracking-widest shadow-md transition-all';
+        }
+        if (indicatorEl) indicatorEl.className = 'h-1.5 w-1.5 rounded-full bg-slate-400 flex-shrink-0';
+    } else if (isViolation) {
+        if (statusEl) {
+            statusEl.innerText = 'VI PHẠM';
+            statusEl.className = 'px-2 py-0.5 bg-red-600/80 backdrop-blur-md border border-red-400/60 rounded-full text-[8px] font-semibold text-white uppercase tracking-widest shadow-md animate-pulse transition-all';
+        }
+        if (indicatorEl) indicatorEl.className = 'h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse flex-shrink-0';
+    } else if (isStopped) {
+        if (statusEl) {
+            statusEl.innerText = 'DỪNG MÁY';
+            statusEl.className = 'px-2 py-0.5 bg-orange-600/80 backdrop-blur-md border border-orange-300/60 rounded-full text-[8px] font-semibold text-white uppercase tracking-widest shadow-md animate-pulse transition-all';
+        }
+        if (indicatorEl) indicatorEl.className = 'h-1.5 w-1.5 rounded-full bg-orange-400 animate-pulse flex-shrink-0';
+    } else {
+        if (statusEl) {
+            statusEl.innerText = 'AN TOÀN';
+            statusEl.className = 'px-2 py-0.5 bg-black/60 backdrop-blur-md border border-white/15 rounded-full text-[8px] font-semibold text-white uppercase tracking-widest shadow-md transition-all';
+        }
+        if (indicatorEl) indicatorEl.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400 flex-shrink-0';
+    }
+}
+
+function updateLiveGridMonitoringBadge(cameraId, enabled) {
+    updateLiveGridCellStatus(cameraId, {
+        status_msg: enabled ? '' : 'Đã tắt giám sát',
+        is_machine_stopped: false,
+        sop_status: 'idle'
+    });
+}
+
+function flashLiveGridViolation(cameraId) {
+    _lgViolationFlashUntil.set(cameraId, Date.now() + 4000);
+    const statusEl = document.getElementById(`grid-live-status-${cameraId}`);
+    const indicatorEl = document.getElementById(`grid-live-indicator-${cameraId}`);
+    if (statusEl) {
+        statusEl.innerText = 'VI PHẠM';
+        statusEl.className = 'px-2 py-0.5 bg-red-600/85 backdrop-blur-md border border-red-400/60 rounded-full text-[8px] font-semibold text-white uppercase tracking-widest shadow-md animate-pulse transition-all';
+    }
+    if (indicatorEl) {
+        indicatorEl.className = 'h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse flex-shrink-0';
+    }
+
+    // Tự động refresh bảng xếp hạng máy vi phạm nếu đang xem ngày hôm nay
+    const picker = document.getElementById('live-grid-date-picker');
+    if (picker) {
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        if (picker.value === today && !_lgStatsRefreshTimer) {
+            _lgStatsRefreshTimer = setTimeout(() => {
+                _lgStatsRefreshTimer = null;
+                if (isLiveGridActive) updateLiveGridStats();
+            }, 1000);
+        }
+    }
+}
+
+if (socket) {
+    socket.on('live_grid_frame', (data) => {
+        if (!isLiveGridActive || !data || !data.camera_id || !data.image) return;
+        const camId = data.camera_id;
+        const cell = document.querySelector(`.live-grid-cell[data-cam-id="${camId}"]`);
+        if (cell && cell.style.display === 'none') return;
+
+        const img = document.getElementById(`grid-feed-${camId}`);
+        if (img) {
+            img.src = 'data:image/jpeg;base64,' + data.image;
+        }
+        const loading = document.getElementById(`grid-loading-${camId}`);
+        if (loading) {
+            loading.classList.add('hidden');
+        }
+    });
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isLiveGridActive) {
+        closeLiveGrid();
+    }
+});

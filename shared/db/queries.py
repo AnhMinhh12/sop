@@ -191,6 +191,81 @@ class EventQueries:
             conn.close()
 
     @staticmethod
+    def get_machine_error_stats(target_date: Optional[str] = None) -> Dict[str, Any]:
+        """Thống kê số lỗi vi phạm theo từng máy trong ngày (sắp xếp giảm dần)."""
+        from datetime import datetime
+        from shared.services.config_loader import ConfigLoader
+
+        if not target_date:
+            target_date = datetime.now().strftime('%Y-%m-%d')
+
+        config = ConfigLoader.load_config() or {}
+        config_cameras = config.get("cameras", [])
+
+        # Map canonical station_id -> {id, name, count}
+        machines_map: Dict[str, Dict[str, Any]] = {}
+        alias_to_id: Dict[str, str] = {}
+        for cam in config_cameras:
+            cid = str(cam.get("id", "")).strip()
+            if not cid:
+                continue
+            cname = cam.get("name") or cid
+            machines_map[cid] = {"id": cid, "name": cname, "count": 0}
+            clean_num = cid.replace("machine_", "").replace("station_", "").lstrip("0")
+            alias_to_id[cid] = cid
+            if clean_num:
+                alias_to_id[clean_num] = cid
+                alias_to_id[f"machine_{clean_num.zfill(2)}"] = cid
+                alias_to_id[f"station_{clean_num.zfill(2)}"] = cid
+
+        conn = db.get_connection()
+        if conn is None:
+            machines = sorted(machines_map.values(), key=lambda m: (-m["count"], m["name"]))
+            return {"date": target_date, "total_today": 0, "machines": machines}
+
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                SELECT COALESCE(c.station_id, CAST(e.camera_id AS CHAR)) AS station_key,
+                       MAX(c.name) AS cam_name,
+                       COUNT(*) AS cnt
+                FROM sop_events e
+                LEFT JOIN sop_cameras c ON e.camera_id = c.id
+                WHERE DATE(e.timestamp) = %s AND e.sop_status = 'violation'
+                GROUP BY station_key
+            """, (target_date,))
+            rows = cursor.fetchall() or []
+
+            total_today = 0
+            for row in rows:
+                skey = str(row.get("station_key") or "").strip()
+                cnt = int(row.get("cnt") or 0)
+                total_today += cnt
+                canonical_id = alias_to_id.get(skey)
+                if canonical_id and canonical_id in machines_map:
+                    machines_map[canonical_id]["count"] += cnt
+                elif skey:
+                    machines_map[skey] = {
+                        "id": skey,
+                        "name": row.get("cam_name") or skey,
+                        "count": cnt,
+                    }
+
+            machines = sorted(machines_map.values(), key=lambda m: (-m["count"], m["name"]))
+            return {
+                "date": target_date,
+                "total_today": total_today,
+                "machines": machines,
+            }
+        except Exception as e:
+            logger.error(f"DB Error getting machine error stats: {e}")
+            machines = sorted(machines_map.values(), key=lambda m: (-m["count"], m["name"]))
+            return {"date": target_date, "total_today": 0, "machines": machines}
+        finally:
+            cursor.close()
+            conn.close()
+
+    @staticmethod
     def get_daily_summary(target_date: str, camera_id: Optional[str] = None, product_id: Optional[str] = None, start_hour: Optional[int] = None, end_hour: Optional[int] = None) -> Dict[str, Any]:
         """Lấy tổng lỗi, tỷ lệ tuân thủ, số chu kỳ làm đúng và tổng sản phẩm hoàn thành."""
         if camera_id == "undefined" or not camera_id:
